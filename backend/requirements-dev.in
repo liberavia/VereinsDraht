@@ -1,0 +1,5 @@
+-c requirements.lock
+pytest
+pytest-asyncio
+ruff
+pip-tools
