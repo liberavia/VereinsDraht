@@ -1,0 +1,40 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node / Admin-UI
+node_modules/
+admin-ui/dist/
+
+# Backups & database dumps
+backups/*.sql
+backups/*.db
+
+# Flutter / Dart
+app/build/
+app/.dart_tool/
+.flutter-plugins*
+
+# OS files
+.DS_Store
+
+# IDE & editor temporary files
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/settings.json
