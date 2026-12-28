@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+:root {
+  --brand-primary: #1e40af;
+  --brand-secondary: #0f172a;
+}
