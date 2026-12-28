@@ -1,0 +1,1 @@
+"""VereinsDraht companion backend package."""
