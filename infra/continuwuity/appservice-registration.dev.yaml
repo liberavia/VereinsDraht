@@ -1,0 +1,27 @@
+# ==============================================================================
+# VereinsDraht - Matrix Application Service Registration (Local Dev)
+#
+# Development-only dummy tokens matching `.env.example`.
+# NEVER reuse these tokens in staging or production environments.
+#
+# Register in Continuwuity via the Matrix Admin Room:
+#   !admin appservices register
+#   ```yaml
+#   <contents of this file>
+#   ```
+# ==============================================================================
+
+id: vereinsdraht
+url: http://companion-backend:8000/api/v1/matrix/appservice
+as_token: change-me-dev-as-token
+hs_token: change-me-dev-hs-token
+sender_localpart: vereinsdraht_bot
+rate_limited: false
+namespaces:
+  users:
+    - exclusive: true
+      regex: '@vd_.*:verein\.localhost'
+  aliases:
+    - exclusive: true
+      regex: '#vd_.*:verein\.localhost'
+  rooms: []
