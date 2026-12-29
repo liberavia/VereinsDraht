@@ -6,7 +6,12 @@ import {
   type BrandingUpdatePayload,
 } from '../api/admin';
 import { useAuthStore } from '../stores/auth';
-import { DEFAULT_BRANDING, useBrandingStore } from '../stores/branding';
+import {
+  DEFAULT_BRANDING,
+  DEFAULT_FAVICON_URL,
+  isSafeFaviconUrl,
+  useBrandingStore,
+} from '../stores/branding';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -49,6 +54,14 @@ const parsedEnabledModules = computed(() =>
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean),
+);
+
+const previewFaviconUrl = computed(() =>
+  isSafeFaviconUrl(form.logo_url) ? form.logo_url.trim() : DEFAULT_FAVICON_URL,
+);
+
+const previewTabTitle = computed(
+  () => `${form.club_name.trim() || DEFAULT_BRANDING.club_name} – Admin`,
 );
 
 function normalizeOptional(value: string): string | null {
@@ -210,6 +223,9 @@ onMounted(() => {
                 placeholder="https://verein.de/logo.svg"
                 class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
               />
+              <p class="mt-1 text-xs text-slate-500">
+                Wird auch automatisch als Browser-Tab-Favicon verwendet (bei leerer oder ungültiger URL greift das VereinsDraht-Icon).
+              </p>
             </div>
 
             <div>
@@ -380,7 +396,7 @@ onMounted(() => {
             :style="{ backgroundColor: previewPrimaryColor }"
           >
             <img
-              v-if="form.logo_url.trim()"
+              v-if="isSafeFaviconUrl(form.logo_url)"
               data-testid="branding-preview-logo"
               :src="form.logo_url.trim()"
               :alt="form.club_name || 'Vereinslogo'"
@@ -413,6 +429,24 @@ onMounted(() => {
                 Primärfarbe <span class="font-mono">{{ previewPrimaryColor }}</span> · Sekundärfarbe
                 <span class="font-mono">{{ previewSecondaryColor }}</span>
               </p>
+            </div>
+
+            <div>
+              <p class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                Browser-Tab-Vorschau (Favicon)
+              </p>
+              <div
+                data-testid="branding-preview-favicon-pill"
+                class="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
+              >
+                <img
+                  data-testid="branding-preview-favicon-img"
+                  :src="previewFaviconUrl"
+                  alt="Favicon-Vorschau"
+                  class="h-4 w-4 shrink-0 rounded-xs object-contain"
+                />
+                <span class="truncate font-medium">{{ previewTabTitle }}</span>
+              </div>
             </div>
 
             <div v-if="parsedEnabledModules.length > 0" class="flex flex-wrap gap-1.5">

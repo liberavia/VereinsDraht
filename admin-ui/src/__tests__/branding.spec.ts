@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { ClubBranding } from '../api/client';
 import App from '../App.vue';
-import { DEFAULT_BRANDING, useBrandingStore } from '../stores/branding';
+import {
+  DEFAULT_BRANDING,
+  DEFAULT_FAVICON_URL,
+  isSafeFaviconUrl,
+  useBrandingStore,
+} from '../stores/branding';
 
 describe('useBrandingStore', () => {
   beforeEach(() => {
@@ -12,6 +17,7 @@ describe('useBrandingStore', () => {
     document.documentElement.style.removeProperty('--brand-primary');
     document.documentElement.style.removeProperty('--brand-secondary');
     document.title = 'Initial Title';
+    document.head.querySelectorAll('link[rel="icon"]').forEach((el) => el.remove());
   });
 
   afterEach(() => {
@@ -52,6 +58,81 @@ describe('useBrandingStore', () => {
     expect(document.documentElement.style.getPropertyValue('--brand-primary')).toBe('#0d9488');
     expect(document.documentElement.style.getPropertyValue('--brand-secondary')).toBe('#134e4a');
     expect(document.title).toBe('TSV Musterstadt 1920 – Admin');
+
+    const iconLink = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    expect(iconLink).not.toBeNull();
+    expect(iconLink?.getAttribute('href')).toBe('https://example.org/logo.svg');
+    expect(iconLink?.getAttribute('type')).toBe('image/svg+xml');
+  });
+
+  it('sets <link rel="icon"> to a .png logo_url and strips image/svg+xml type', async () => {
+    const existingIcon = document.createElement('link');
+    existingIcon.rel = 'icon';
+    existingIcon.type = 'image/svg+xml';
+    existingIcon.href = DEFAULT_FAVICON_URL;
+    document.head.appendChild(existingIcon);
+
+    const mockBranding: ClubBranding = {
+      ...DEFAULT_BRANDING,
+      logo_url: 'https://example.org/club-logo.png?v=2',
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockBranding,
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const store = useBrandingStore();
+    await store.loadBranding();
+
+    const iconLinks = document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]');
+    expect(iconLinks).toHaveLength(1);
+    expect(iconLinks[0]?.getAttribute('href')).toBe('https://example.org/club-logo.png?v=2');
+    expect(iconLinks[0]?.hasAttribute('type')).toBe(false);
+  });
+
+  it('falls back to default favicon.svg when logo_url is null or unsafe', async () => {
+    const cases: Array<string | null> = [
+      null,
+      'javascript:alert(1)',
+      'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      '//evil.example.org/favicon.ico',
+    ];
+
+    for (const unsafeOrNullUrl of cases) {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...DEFAULT_BRANDING,
+          logo_url: unsafeOrNullUrl,
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const store = useBrandingStore();
+      await store.loadBranding();
+
+      const iconLink = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      expect(iconLink?.getAttribute('href')).toBe(DEFAULT_FAVICON_URL);
+      expect(iconLink?.getAttribute('type')).toBe('image/svg+xml');
+    }
+  });
+
+  it('validates favicon URLs safely with isSafeFaviconUrl', () => {
+    expect(isSafeFaviconUrl('https://verein.de/logo.png')).toBe(true);
+    expect(isSafeFaviconUrl('http://localhost:8000/logo.svg')).toBe(true);
+    expect(isSafeFaviconUrl('/admin/custom-logo.png')).toBe(true);
+
+    expect(isSafeFaviconUrl(null)).toBe(false);
+    expect(isSafeFaviconUrl('')).toBe(false);
+    expect(isSafeFaviconUrl('   ')).toBe(false);
+    expect(isSafeFaviconUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeFaviconUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(isSafeFaviconUrl('//evil.example/logo.svg')).toBe(false);
+    expect(isSafeFaviconUrl('/\\evil.example/logo.svg')).toBe(false);
   });
 
   it('falls back gracefully to defaults when fetch rejects', async () => {
