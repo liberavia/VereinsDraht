@@ -194,7 +194,7 @@ describe('Admin-UI FacilitiesView, TrainingsView & RsvpSummaryCard', () => {
 
     // Edit fac-1
     await wrapper.find('[data-testid="facility-edit-btn-fac-1"]').trigger('click');
-    expect(wrapper.find('[data-testid="facility-form-title"]').text()).toBe('Halle bearbeiten');
+    expect(wrapper.find('[data-testid="facility-form-title"]').text()).toBe('Sportstätte bearbeiten');
     await wrapper.find('#facility-hall-section').setValue('Feld B');
     await wrapper.find('[data-testid="facility-form"]').trigger('submit.prevent');
     await flushPromises();
