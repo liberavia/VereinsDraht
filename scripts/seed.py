@@ -198,7 +198,7 @@ async def _upsert_members(
     divisions: dict[str, Division],
     now: datetime,
 ) -> dict[str, Member]:
-    """Create or update the 6 deterministic demo members and their division roles."""
+    """Create or update the 7 deterministic demo members and their division roles."""
     from app.models.division import DivisionRole
     from app.models.member import Member, MemberDivision, MemberStatus
 
@@ -214,6 +214,14 @@ async def _upsert_members(
             False,
             "EXT-002",
             (("basketball", DivisionRole.BOARD), ("turnen", DivisionRole.BOARD)),
+        ),
+        (
+            "leitung.basketball",
+            "Karin Abteilungsleitung",
+            "leitung.basketball@tsv-musterstadt.de",
+            False,
+            "EXT-007",
+            (("basketball", DivisionRole.DIVISION_HEAD),),
         ),
         (
             "trainer.basketball",

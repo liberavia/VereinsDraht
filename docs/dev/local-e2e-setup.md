@@ -102,7 +102,7 @@ backend/.venv/bin/python scripts/seed.py --reset
 
 Der Seeder [scripts/seed.py](../../scripts/seed.py) legt deterministisch an:
 * **2 Abteilungen:** `basketball` (`Basketball`), `turnen` (`Turnen`)
-* **6 Mitglieder über alle Rollen:** `admin@tsv-musterstadt.de` (`System-Admin`), `vorstand@tsv-musterstadt.de` (`board`), `trainer.basketball@tsv-musterstadt.de` (`coach`), `trainer.turnen@tsv-musterstadt.de` (`coach`), `max.basketball@tsv-musterstadt.de` (`member`), `anna.turnen@tsv-musterstadt.de` (`member`)
+* **7 Mitglieder über alle Rollen:** `admin@tsv-musterstadt.de` (`System-Admin`), `vorstand@tsv-musterstadt.de` (`board`), `leitung.basketball@tsv-musterstadt.de` (`division_head`), `trainer.basketball@tsv-musterstadt.de` (`coach`), `trainer.turnen@tsv-musterstadt.de` (`coach`), `max.basketball@tsv-musterstadt.de` (`member`), `anna.turnen@tsv-musterstadt.de` (`member`)
 * **2 Hallen, 2 Trainingsserien, kommende Termine & 5 Beispiel-RSVPs**
 * **1 gültigen Genesis-Audit-Log-Eintrag (`seed.completed`)**
 * Gibt auf `stdout` direkt einen **Admin-Magic-Link**, eine **Abteilungs-Beitritts-QR-URL** und einen **persönlichen Einladungs-Link** aus (optional als JSON mit `--json`).

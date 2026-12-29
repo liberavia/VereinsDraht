@@ -74,7 +74,7 @@ Timo Import;timo.import@tsv-musterstadt.de;turnen;coach;CSV-002
 ```
 
 **Verpflichtender 2-Schritt-Ablauf:**
-1. **Schritt 1 – Dry-Run (`?dry_run=true`):** Validiert Struktur, E-Mail-Format, bekannte Abteilungs-Slugs, Rollen (`board`, `coach`, `member`) und Duplikate, ohne Datenbankänderungen durchzuführen. Liefert `created_count`, `updated_count`, `skipped_count` sowie zeilenbezogene `errors`.
+1. **Schritt 1 – Dry-Run (`?dry_run=true`):** Validiert Struktur, E-Mail-Format, bekannte Abteilungs-Slugs, Rollen (`board`, `division_head`, `coach`, `member`) und Duplikate, ohne Datenbankänderungen durchzuführen. Liefert `created_count`, `updated_count`, `skipped_count` sowie zeilenbezogene `errors`.
 2. **Schritt 2 – Commit (`?dry_run=false`):** Erst nach fehlerfreier Vorschau wird der Import festgeschrieben und im Audit-Log dokumentiert.
 
 ---
