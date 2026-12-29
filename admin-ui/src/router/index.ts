@@ -11,9 +11,10 @@ import AuditLogView from '../views/AuditLogView.vue';
 import AuthCallbackView from '../views/AuthCallbackView.vue';
 import BrandingSettingsView from '../views/BrandingSettingsView.vue';
 import DashboardView from '../views/DashboardView.vue';
+import DivisionsView from '../views/DivisionsView.vue';
 import FacilitiesView from '../views/FacilitiesView.vue';
 import LoginView from '../views/LoginView.vue';
-import PlaceholderSectionView from '../views/PlaceholderSectionView.vue';
+import MembersView from '../views/MembersView.vue';
 import SystemStatusView from '../views/SystemStatusView.vue';
 import TrainingsView from '../views/TrainingsView.vue';
 
@@ -72,7 +73,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'members',
         name: 'members',
-        component: PlaceholderSectionView,
+        component: MembersView,
         meta: {
           requiresAuth: true,
           minRole: 'coach',
@@ -83,7 +84,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'divisions',
         name: 'divisions',
-        component: PlaceholderSectionView,
+        component: DivisionsView,
         meta: {
           requiresAuth: true,
           minRole: 'board',
