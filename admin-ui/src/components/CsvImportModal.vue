@@ -168,10 +168,10 @@ function handleClose(): void {
     aria-modal="true"
     aria-label="CSV-Mitgliederimport"
     data-testid="csv-import-modal"
-    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:items-center sm:p-6"
+    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:p-6"
     @click.self="handleClose"
   >
-    <div class="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+    <div class="my-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
