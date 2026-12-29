@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Dev: Start Full E2E Stack",
+      "type": "shell",
+      "command": "if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then docker compose -f docker-compose.dev.yml up --build; else podman compose -f docker-compose.dev.yml up --build; fi",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Dev: Reset & Seed Vereins-Szenario",
+      "type": "shell",
+      "command": "backend/.venv/bin/python scripts/seed.py --reset",
+      "problemMatcher": []
+    },
+    {
+      "label": "Dev: Run Database Migrations (with pg_dump Backup)",
+      "type": "shell",
+      "command": "backend/.venv/bin/python scripts/migrate.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Security: Generate SBOM & Run Audit Checks",
+      "type": "shell",
+      "command": "if [ -x backend/.venv/bin/pip-audit ]; then backend/.venv/bin/pip-audit -r backend/requirements.lock --no-deps --disable-pip; elif command -v pip-audit >/dev/null 2>&1; then pip-audit -r backend/requirements.lock --no-deps --disable-pip; else echo 'pip-audit not installed; skipping backend audit'; fi && cd admin-ui && npm audit --audit-level=high",
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: Run Full E2E Suite",
+      "type": "shell",
+      "command": "cd backend && .venv/bin/ruff check . && .venv/bin/pytest && cd ../admin-ui && npm run typecheck && npm run test -- --run && npm run build",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}
