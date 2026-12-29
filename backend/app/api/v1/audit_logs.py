@@ -20,14 +20,14 @@ from app.security.audit import (
     serialize_audit_logs_csv,
     verify_audit_chain,
 )
+from app.security.rbac import AuthenticatedMember, require_board_or_admin
 
 
-async def require_audit_access() -> None:
-    """Placeholder authorization guard for audit log endpoints.
-
-    Ticket #11 wires the ``require_board_or_admin`` RBAC dependency into this hook.
-    """
-    return None
+async def require_audit_access(
+    current: Annotated[AuthenticatedMember, Depends(require_board_or_admin)],
+) -> AuthenticatedMember:
+    """Require board or system administrator privileges for audit log endpoints."""
+    return current
 
 
 router = APIRouter(
