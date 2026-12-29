@@ -181,3 +181,17 @@ class MemberDeactivateResponse(BaseModel):
 
     member: MemberDetailResponse
     revoked_tokens_count: int
+
+
+class MemberReactivateRequest(BaseModel):
+    """Request payload for reactivating a suspended or offboarded member."""
+
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class MemberReactivateResponse(BaseModel):
+    """Response returned after reactivating a member and syncing Matrix rooms."""
+
+    member: MemberDetailResponse
+    matrix_synced: bool = False
+    matrix_sync_warning: str | None = None

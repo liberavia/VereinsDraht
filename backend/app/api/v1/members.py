@@ -25,6 +25,8 @@ from app.schemas.onboarding import (
     MemberDivisionAssignment,
     MemberInviteRequest,
     MemberInviteResponse,
+    MemberReactivateRequest,
+    MemberReactivateResponse,
     MemberUpdateRequest,
 )
 from app.security.audit import append_audit_log
@@ -32,11 +34,14 @@ from app.security.rbac import AuthenticatedMember, get_current_member, require_b
 from app.services.mailer import MailerProtocol, get_mailer
 from app.services.onboarding import (
     OffboardHook,
+    ReactivateHook,
     actor_type_for_authenticated,
     create_personal_invite,
     deactivate_member,
     get_offboard_hook,
+    get_reactivate_hook,
     member_to_detail_response,
+    reactivate_member,
 )
 
 router = APIRouter(prefix="/members", tags=["members"])
@@ -525,4 +530,48 @@ async def deactivate_member_endpoint(
     return MemberDeactivateResponse(
         member=member_to_detail_response(reloaded or updated_member),
         revoked_tokens_count=revoked_count,
+    )
+
+
+@router.post(
+    "/{member_id}/reactivate",
+    status_code=http_status.HTTP_200_OK,
+    response_model=MemberReactivateResponse,
+)
+async def reactivate_member_endpoint(
+    member_id: uuid.UUID,
+    current: Annotated[AuthenticatedMember, Depends(require_board_or_admin)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    reactivate_hook: Annotated[ReactivateHook, Depends(get_reactivate_hook)],
+    payload: MemberReactivateRequest | None = None,
+) -> MemberReactivateResponse:
+    """Reactivate a SUSPENDED or LEFT member back to ACTIVE and re-sync Matrix rooms."""
+    member = await _load_member_with_divisions(session, member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Member not found",
+        )
+
+    effective_payload = payload or MemberReactivateRequest()
+    try:
+        updated_member, matrix_synced, matrix_sync_warning = await reactivate_member(
+            session,
+            member=member,
+            actor=current,
+            reason=effective_payload.reason,
+            reactivate_hook=reactivate_hook,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    await session.commit()
+    reloaded = await _load_member_with_divisions(session, updated_member.id)
+    return MemberReactivateResponse(
+        member=member_to_detail_response(reloaded or updated_member),
+        matrix_synced=matrix_synced,
+        matrix_sync_warning=matrix_sync_warning,
     )
