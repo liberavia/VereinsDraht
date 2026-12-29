@@ -7,6 +7,7 @@ import {
   updateDivision,
   type Division,
 } from '../api/members';
+import HelpTooltip from '../components/HelpTooltip.vue';
 import QrPosterModal from '../components/QrPosterModal.vue';
 import { useAuthStore } from '../stores/auth';
 
@@ -304,9 +305,15 @@ onMounted(() => {
 
         <form data-testid="division-form" class="mt-4 space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label for="division-slug" class="block text-sm font-medium text-slate-700">
-              Slug *
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="division-slug" class="block text-sm font-medium text-slate-700">
+                Slug *
+              </label>
+              <HelpTooltip
+                label="Hilfe zum Slug"
+                text="Technischer, URL-sicherer Kurzschlüssel (nur Kleinbuchstaben, Ziffern und Bindestriche). Wird intern und für Matrix-Raumaliase verwendet."
+              />
+            </div>
             <input
               id="division-slug"
               v-model="form.slug"
@@ -338,9 +345,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label for="division-matrix-space" class="block text-sm font-medium text-slate-700">
-              Matrix Space ID
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="division-matrix-space" class="block text-sm font-medium text-slate-700">
+                Matrix Space ID
+              </label>
+              <HelpTooltip
+                label="Hilfe zur Matrix Space ID"
+                text="Optionaler Verweis auf einen bereits bestehenden Matrix-Space (z. B. !space:verein.de). Im Regelfall werden Space und Räume automatisch angelegt."
+              />
+            </div>
             <input
               id="division-matrix-space"
               v-model="form.matrix_space_id"
@@ -352,12 +365,18 @@ onMounted(() => {
           </div>
 
           <div>
-            <label
-              for="division-announcements-room"
-              class="block text-sm font-medium text-slate-700"
-            >
-              Ankündigungs-Raum ID
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label
+                for="division-announcements-room"
+                class="block text-sm font-medium text-slate-700"
+              >
+                Ankündigungs-Raum ID
+              </label>
+              <HelpTooltip
+                label="Hilfe zur Ankündigungs-Raum ID"
+                text="Optionaler Verweis auf einen bestehenden Matrix-Ankündigungsraum. Leer lassen, wenn die Räume automatisch verwaltet werden."
+              />
+            </div>
             <input
               id="division-announcements-room"
               v-model="form.announcements_room_id"
@@ -369,9 +388,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label for="division-team-chat-room" class="block text-sm font-medium text-slate-700">
-              Team-Chat Raum ID
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="division-team-chat-room" class="block text-sm font-medium text-slate-700">
+                Team-Chat Raum ID
+              </label>
+              <HelpTooltip
+                label="Hilfe zur Team-Chat Raum ID"
+                text="Optionaler Verweis auf einen bestehenden Matrix-Team-Chat-Raum. Leer lassen, wenn die Räume automatisch verwaltet werden."
+              />
+            </div>
             <input
               id="division-team-chat-room"
               v-model="form.team_chat_room_id"
@@ -492,13 +517,19 @@ onMounted(() => {
 
             <!-- Self-Join QR Poster Controls -->
             <div class="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
-              <div class="w-28">
-                <label
-                  :for="`division-qr-ttl-${division.id}`"
-                  class="block text-xs font-medium text-slate-600"
-                >
-                  Gültig (Std.)
-                </label>
+              <div class="w-32">
+                <div class="flex items-center gap-1">
+                  <label
+                    :for="`division-qr-ttl-${division.id}`"
+                    class="block text-xs font-medium text-slate-600"
+                  >
+                    Gültig (Std.)
+                  </label>
+                  <HelpTooltip
+                    label="Hilfe zur Gültigkeitsdauer"
+                    text="Legt fest, wie viele Stunden der erzeugte Beitritts-QR-Code (1–168 Stunden) für die Selbstregistrierung gültig bleibt."
+                  />
+                </div>
                 <input
                   :id="`division-qr-ttl-${division.id}`"
                   :data-testid="`division-qr-ttl-${division.id}`"

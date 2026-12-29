@@ -8,6 +8,7 @@ import {
   type Facility,
   type FacilityCreatePayload,
 } from '../api/trainings';
+import HelpTooltip from '../components/HelpTooltip.vue';
 import { useAuthStore } from '../stores/auth';
 
 const authStore = useAuthStore();
@@ -288,9 +289,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label for="facility-hall-section" class="block text-sm font-medium text-slate-700">
-              Bereich / Hallenteil
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="facility-hall-section" class="block text-sm font-medium text-slate-700">
+                Bereich / Hallenteil
+              </label>
+              <HelpTooltip
+                label="Hilfe zu Bereich / Hallenteil"
+                text="Optionale Unterteilung innerhalb einer Sportstätte, z. B. Hallenteil, Spielfeld, Schwimmbahn oder Raum."
+              />
+            </div>
             <input
               id="facility-hall-section"
               v-model="form.hall_section"
@@ -302,9 +309,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label for="facility-maps-url" class="block text-sm font-medium text-slate-700">
-              Maps-Link
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="facility-maps-url" class="block text-sm font-medium text-slate-700">
+                Maps-Link
+              </label>
+              <HelpTooltip
+                label="Hilfe zum Maps-Link"
+                text="Optionaler Navigationslink (z. B. OpenStreetMap oder Google Maps), der Mitgliedern für die Anfahrt angezeigt wird."
+              />
+            </div>
             <input
               id="facility-maps-url"
               v-model="form.maps_url"
