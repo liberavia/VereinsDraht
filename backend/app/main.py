@@ -1,16 +1,62 @@
 """FastAPI application entrypoint for VereinsDraht companion backend."""
 
-from fastapi import FastAPI
+from collections.abc import AsyncIterator
+from contextlib import aclosing, asynccontextmanager
+from typing import Annotated
 
-APP_VERSION = "0.1.0"
+from fastapi import Depends, FastAPI, status
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.db.session import check_db_connection, dispose_engine, get_db_session
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Manage application startup and shutdown lifecycle."""
+    yield
+    await dispose_engine()
+
+
+async def check_db_health() -> bool:
+    """Check PostgreSQL connectivity via SELECT 1 using the session dependency."""
+    try:
+        async with aclosing(get_db_session()) as sessions:
+            session = await anext(sessions)
+            return await check_db_connection(session)
+    except Exception:
+        return False
+
+
+_initial_settings = get_settings()
 
 app = FastAPI(
     title="VereinsDraht Companion Backend",
-    version=APP_VERSION,
+    version=_initial_settings.app_version,
+    lifespan=lifespan,
 )
 
 
 @app.get("/healthz")
-async def healthz() -> dict[str, str]:
-    """Return service liveness status and version."""
-    return {"status": "ok", "version": APP_VERSION}
+async def healthz(
+    db_healthy: Annotated[bool, Depends(check_db_health)],
+) -> JSONResponse:
+    """Return service liveness and PostgreSQL database readiness status."""
+    settings = get_settings()
+    if db_healthy:
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "status": "ok",
+                "version": settings.app_version,
+                "database": "ok",
+            },
+        )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "degraded",
+            "version": settings.app_version,
+            "database": "error",
+        },
+    )
