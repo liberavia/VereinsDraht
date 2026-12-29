@@ -8,6 +8,8 @@ from fastapi import Depends, FastAPI, status
 from fastapi.responses import JSONResponse
 
 from app.api.v1.audit_logs import router as audit_logs_router
+from app.api.v1.settings import router as settings_router
+from app.api.v1.settings import well_known_router
 from app.core.config import get_settings
 from app.db.session import check_db_connection, dispose_engine, get_db_session
 
@@ -36,6 +38,8 @@ app = FastAPI(
     version=_initial_settings.app_version,
     lifespan=lifespan,
 )
+app.include_router(well_known_router)
+app.include_router(settings_router, prefix="/api/v1")
 app.include_router(audit_logs_router, prefix="/api/v1")
 
 
