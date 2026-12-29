@@ -85,9 +85,9 @@ def _actor_type_for_member(member: Member) -> ActorType:
 
 
 def build_magic_link_url(settings: Settings, raw_token: str) -> str:
-    """Construct the magic-link verification URL sent to the member."""
+    """Construct the Admin-UI magic-link callback URL sent to the member."""
     query = urlencode({"token": raw_token})
-    return f"https://{settings.club_domain}/auth/magic-link?{query}"
+    return f"{settings.effective_admin_ui_url}/auth/callback?{query}"
 
 
 def build_qr_login_payload(raw_qr_token: str) -> str:

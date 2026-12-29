@@ -233,6 +233,10 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     expect(authStore.accessToken).toBe('session-jwt-abc');
     expect(window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)).toBe('session-jwt-abc');
     expect(router.currentRoute.value.path).toBe('/');
+
+    const aliasResolved = router.resolve('/auth/magic-link?token=legacy-alias-token');
+    expect(aliasResolved.name).toBe('auth-callback');
+    expect(aliasResolved.query.token).toBe('legacy-alias-token');
   });
 
   it('supports LoginView Magic-Link submission and QR-Login start + polling approval', async () => {

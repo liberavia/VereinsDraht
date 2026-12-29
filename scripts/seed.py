@@ -618,7 +618,7 @@ async def seed_demo_data(
         metadata={"email": admin_member.email, "source": "seed"},
     )
     admin_magic_link_url = (
-        f"https://{effective_settings.club_domain}/admin/auth/callback?"
+        f"{effective_settings.effective_admin_ui_url}/auth/callback?"
         f"{urlencode({'token': admin_magic_token})}"
     )
 

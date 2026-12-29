@@ -89,7 +89,7 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: ${APP_VERSION:-0.1.0}
       APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me-dev-secret-key-min-32-chars}
-      ADMIN_UI_URL: ${ADMIN_UI_URL:-http://localhost:8000/admin}
+      ADMIN_UI_URL: ${ADMIN_UI_URL:-http://localhost:5173/admin}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vereinsdraht}:${POSTGRES_PASSWORD:-change-me-dev-postgres-password}@postgres:5432/${POSTGRES_DB:-vereinsdraht}
       BACKUP_DIR: ${BACKUP_DIR:-backups}
       CONTINUWUITY_SERVER_NAME: ${CONTINUWUITY_SERVER_NAME:-verein.localhost}

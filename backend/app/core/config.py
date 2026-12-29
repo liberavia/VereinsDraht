@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     app_secret_key: str = "change-me-dev-secret-key-min-32-chars"
     club_domain: str = "verein.localhost"
     club_name: str = "TSV Musterstadt"
+    admin_ui_url: str | None = None
     database_url: str = (
         "postgresql+asyncpg://vereinsdraht:"
         "change-me-dev-postgres-password@localhost:5432/vereinsdraht"
@@ -33,6 +34,13 @@ class Settings(BaseSettings):
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_from: str = "noreply@verein.localhost"
+
+    @property
+    def effective_admin_ui_url(self) -> str:
+        """Return configured ADMIN_UI_URL (trimmed) or fall back to https://{club_domain}/admin."""
+        if self.admin_ui_url and self.admin_ui_url.strip():
+            return self.admin_ui_url.strip().rstrip("/")
+        return f"https://{self.club_domain}/admin"
 
 
 @lru_cache

@@ -43,6 +43,7 @@ export const routes: RouteRecordRaw[] = [
   },
   {
     path: '/auth/callback',
+    alias: '/auth/magic-link',
     name: 'auth-callback',
     component: AuthCallbackView,
     meta: {

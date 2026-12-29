@@ -27,7 +27,7 @@ from app.models.auth_token import AuthToken, TokenType
 from app.models.division import Division, DivisionRole
 from app.models.member import Member, MemberDivision, MemberStatus
 from app.security.audit import verify_audit_chain
-from app.security.auth import build_qr_login_payload
+from app.security.auth import build_magic_link_url, build_qr_login_payload
 from app.security.rbac import (
     AuthenticatedMember,
     require_board_or_admin,
@@ -524,6 +524,7 @@ async def test_magic_link_endpoint_prevents_account_enumeration_unit() -> None:
     test_app.dependency_overrides[get_settings] = lambda: Settings(
         club_domain="verein.localhost",
         club_name="TSV Musterstadt",
+        admin_ui_url=None,
     )
 
     transport = httpx.ASGITransport(app=test_app)
@@ -549,11 +550,20 @@ async def test_magic_link_endpoint_prevents_account_enumeration_unit() -> None:
     assert len(mailer.sent) == 1
     assert mailer.sent[0]["to_email"] == "anna@verein.localhost"
     match = re.search(
-        r"https://verein\.localhost/auth/magic-link\?token=([^\s]+)",
+        r"https://verein\.localhost/admin/auth/callback\?token=([^\s]+)",
         mailer.sent[0]["body_text"],
     )
     assert match is not None
     raw_token = match.group(1)
+
+    custom_url = build_magic_link_url(
+        Settings(
+            club_domain="verein.localhost",
+            admin_ui_url="http://localhost:5173/admin/",
+        ),
+        raw_token,
+    )
+    assert custom_url == f"http://localhost:5173/admin/auth/callback?token={raw_token}"
 
     assert len(fake_session.tokens) == 1
     stored_token = fake_session.tokens[0]
@@ -585,6 +595,7 @@ async def test_magic_link_verify_qr_login_logout_and_revoke_all_unit() -> None:
     test_app.dependency_overrides[get_settings] = lambda: Settings(
         club_domain="verein.localhost",
         club_name="TSV Musterstadt",
+        admin_ui_url=None,
     )
 
     transport = httpx.ASGITransport(app=test_app)
