@@ -7,10 +7,13 @@ import {
 } from 'vue-router';
 import AdminLayout from '../layouts/AdminLayout.vue';
 import { useAuthStore, type AdminMinRole } from '../stores/auth';
+import AuditLogView from '../views/AuditLogView.vue';
 import AuthCallbackView from '../views/AuthCallbackView.vue';
+import BrandingSettingsView from '../views/BrandingSettingsView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import LoginView from '../views/LoginView.vue';
 import PlaceholderSectionView from '../views/PlaceholderSectionView.vue';
+import SystemStatusView from '../views/SystemStatusView.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -111,7 +114,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'audit-logs',
         name: 'audit-logs',
-        component: PlaceholderSectionView,
+        component: AuditLogView,
         meta: {
           requiresAuth: true,
           minRole: 'board',
@@ -123,7 +126,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'branding',
         name: 'branding',
-        component: PlaceholderSectionView,
+        component: BrandingSettingsView,
         meta: {
           requiresAuth: true,
           minRole: 'board',
@@ -135,7 +138,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'system',
         name: 'system',
-        component: PlaceholderSectionView,
+        component: SystemStatusView,
         meta: {
           requiresAuth: true,
           minRole: 'admin',
