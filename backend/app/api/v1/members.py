@@ -1,0 +1,528 @@
+"""Version 1 API endpoints for member CRUD, personal invites, and deactivation."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import status as http_status
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import Settings, get_settings
+from app.db.session import get_db_session
+from app.models.division import Division, DivisionRole
+from app.models.member import Member, MemberDivision, MemberStatus
+from app.schemas.onboarding import (
+    MemberDeactivateRequest,
+    MemberDeactivateResponse,
+    MemberDetailResponse,
+    MemberDirectCreateRequest,
+    MemberDivisionAssignment,
+    MemberInviteRequest,
+    MemberInviteResponse,
+    MemberUpdateRequest,
+)
+from app.security.audit import append_audit_log
+from app.security.rbac import AuthenticatedMember, get_current_member, require_board_or_admin
+from app.services.mailer import MailerProtocol, get_mailer
+from app.services.onboarding import (
+    OffboardHook,
+    actor_type_for_authenticated,
+    create_personal_invite,
+    deactivate_member,
+    get_offboard_hook,
+    member_to_detail_response,
+)
+
+router = APIRouter(prefix="/members", tags=["members"])
+
+
+def _is_admin_or_board(current: AuthenticatedMember) -> bool:
+    """Return True if the actor has club-wide admin or board permissions."""
+    return current.member.is_system_admin or current.is_board_anywhere()
+
+
+def _coached_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
+    """Return the set of division IDs where the actor holds the COACH role."""
+    return {
+        division_id
+        for division_id, role in current.division_roles.items()
+        if role == DivisionRole.COACH
+    }
+
+
+async def require_member_manager(
+    current: Annotated[AuthenticatedMember, Depends(get_current_member)],
+) -> AuthenticatedMember:
+    """Allow system admins, board members, or coaches; reject regular members with 403."""
+    if _is_admin_or_board(current) or _coached_division_ids(current):
+        return current
+    raise HTTPException(
+        status_code=http_status.HTTP_403_FORBIDDEN,
+        detail="Board, system administrator, or coach privileges required",
+    )
+
+
+def _ensure_coach_target_access(current: AuthenticatedMember, member: Member) -> None:
+    """Ensure a coach only operates on members belonging to at least one coached division."""
+    if _is_admin_or_board(current):
+        return
+    coached_ids = _coached_division_ids(current)
+    member_division_ids = {membership.division_id for membership in member.division_memberships}
+    if not (member_division_ids & coached_ids):
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for this member",
+        )
+
+
+def _ensure_coach_division_assignments(
+    current: AuthenticatedMember,
+    assignments: list[MemberDivisionAssignment],
+    *,
+    existing_member: Member | None = None,
+) -> None:
+    """Enforce coach scope and prevent role escalation on division assignments."""
+    if _is_admin_or_board(current):
+        return
+
+    coached_ids = _coached_division_ids(current)
+    if not assignments:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="Coaches must assign at least one coached division",
+        )
+
+    for item in assignments:
+        if item.division_id not in coached_ids:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Coaches may only assign members to divisions they coach",
+            )
+        if item.role != DivisionRole.MEMBER:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Coaches may only assign the member role",
+            )
+
+    if existing_member is not None:
+        foreign_divisions = {
+            membership.division_id for membership in existing_member.division_memberships
+        } - coached_ids
+        if foreign_divisions:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Coaches cannot alter memberships in divisions they do not coach",
+            )
+
+
+async def _load_divisions_map(
+    session: AsyncSession,
+    division_ids: list[uuid.UUID],
+) -> dict[uuid.UUID, Division]:
+    """Load requested divisions and raise HTTP 404 if any ID does not exist."""
+    if not division_ids:
+        return {}
+    unique_ids = list(dict.fromkeys(division_ids))
+    stmt = select(Division).where(Division.id.in_(unique_ids))
+    divisions = (await session.execute(stmt)).scalars().all()
+    by_id = {division.id: division for division in divisions}
+    missing = [str(division_id) for division_id in unique_ids if division_id not in by_id]
+    if missing:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail=f"Division not found: {', '.join(missing)}",
+        )
+    return by_id
+
+
+async def _load_member_with_divisions(
+    session: AsyncSession,
+    member_id: uuid.UUID,
+) -> Member | None:
+    """Fetch a member with eagerly loaded division memberships."""
+    stmt = (
+        select(Member)
+        .options(selectinload(Member.division_memberships).selectinload(MemberDivision.division))
+        .where(Member.id == member_id)
+        .execution_options(populate_existing=True)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _ensure_unique_member_fields(
+    session: AsyncSession,
+    *,
+    email: str | None,
+    external_id: str | None,
+    exclude_member_id: uuid.UUID | None = None,
+) -> None:
+    """Reject duplicate email or external_id values with HTTP 409."""
+    if email is not None:
+        email_stmt = select(Member).where(Member.email == email)
+        if exclude_member_id is not None:
+            email_stmt = email_stmt.where(Member.id != exclude_member_id)
+        if (await session.execute(email_stmt)).scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="A member with this email already exists",
+            )
+
+    if external_id is not None:
+        ext_stmt = select(Member).where(Member.external_id == external_id)
+        if exclude_member_id is not None:
+            ext_stmt = ext_stmt.where(Member.id != exclude_member_id)
+        if (await session.execute(ext_stmt)).scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="A member with this external_id already exists",
+            )
+
+
+@router.get("", response_model=list[MemberDetailResponse])
+async def list_members(
+    current: Annotated[AuthenticatedMember, Depends(require_member_manager)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    division_id: Annotated[uuid.UUID | None, Query()] = None,
+    status: Annotated[MemberStatus | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> list[MemberDetailResponse]:
+    """List club members filtered by division, status, search query, and actor RBAC scope."""
+    stmt = (
+        select(Member)
+        .options(selectinload(Member.division_memberships).selectinload(MemberDivision.division))
+        .order_by(Member.display_name.asc(), Member.id.asc())
+    )
+
+    if _is_admin_or_board(current):
+        if division_id is not None:
+            stmt = stmt.where(
+                Member.division_memberships.any(MemberDivision.division_id == division_id)
+            )
+    else:
+        coached_ids = _coached_division_ids(current)
+        if division_id is not None:
+            if division_id not in coached_ids:
+                raise HTTPException(
+                    status_code=http_status.HTTP_403_FORBIDDEN,
+                    detail="Insufficient permissions for the requested division",
+                )
+            stmt = stmt.where(
+                Member.division_memberships.any(MemberDivision.division_id == division_id)
+            )
+        else:
+            stmt = stmt.where(
+                Member.division_memberships.any(MemberDivision.division_id.in_(coached_ids))
+            )
+
+    if status is not None:
+        stmt = stmt.where(Member.status == status)
+
+    if search is not None and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Member.display_name.ilike(pattern),
+                Member.email.ilike(pattern),
+            )
+        )
+
+    members = (await session.execute(stmt)).scalars().all()
+    return [member_to_detail_response(member) for member in members]
+
+
+@router.post(
+    "",
+    status_code=http_status.HTTP_201_CREATED,
+    response_model=MemberDetailResponse,
+)
+async def create_member(
+    payload: MemberDirectCreateRequest,
+    current: Annotated[AuthenticatedMember, Depends(require_member_manager)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MemberDetailResponse:
+    """Directly create a club member with division assignments and audit logging."""
+    _ensure_coach_division_assignments(current, payload.divisions)
+    divisions_by_id = await _load_divisions_map(
+        session,
+        [assignment.division_id for assignment in payload.divisions],
+    )
+    await _ensure_unique_member_fields(
+        session,
+        email=payload.email,
+        external_id=payload.external_id,
+    )
+
+    member = Member(
+        display_name=payload.display_name,
+        email=payload.email,
+        external_id=payload.external_id,
+        is_system_admin=False,
+        status=payload.status,
+    )
+    member.division_memberships = [
+        MemberDivision(
+            division_id=assignment.division_id,
+            role=assignment.role,
+            division=divisions_by_id[assignment.division_id],
+        )
+        for assignment in payload.divisions
+    ]
+    session.add(member)
+
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Member conflicts with an existing record",
+        ) from exc
+
+    await append_audit_log(
+        session,
+        actor_id=str(current.member.id),
+        actor_type=actor_type_for_authenticated(current),
+        action="member.created",
+        target_resource=f"member:{member.id}",
+        metadata_diff={
+            "display_name": member.display_name,
+            "email": member.email,
+            "external_id": member.external_id,
+            "status": member.status.value,
+            "divisions": [
+                {
+                    "division_id": str(assignment.division_id),
+                    "role": assignment.role.value,
+                }
+                for assignment in payload.divisions
+            ],
+        },
+    )
+    await session.commit()
+    reloaded = await _load_member_with_divisions(session, member.id)
+    return member_to_detail_response(reloaded or member)
+
+
+@router.patch(
+    "/{member_id}",
+    status_code=http_status.HTTP_200_OK,
+    response_model=MemberDetailResponse,
+)
+async def update_member(
+    member_id: uuid.UUID,
+    payload: MemberUpdateRequest,
+    current: Annotated[AuthenticatedMember, Depends(require_member_manager)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MemberDetailResponse:
+    """Update a club member's profile or division assignments with RBAC and audit diff."""
+    member = await _load_member_with_divisions(session, member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Member not found",
+        )
+
+    _ensure_coach_target_access(current, member)
+    if not _is_admin_or_board(current):
+        target_is_privileged = member.is_system_admin or any(
+            m.role == DivisionRole.BOARD for m in member.division_memberships
+        )
+        if target_is_privileged:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Coaches cannot modify board or system administrator accounts",
+            )
+    if payload.status in (MemberStatus.SUSPENDED, MemberStatus.LEFT):
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Use POST /api/v1/members/{member_id}/deactivate "
+                "to suspend or offboard a member"
+            ),
+        )
+    if payload.divisions is not None:
+        _ensure_coach_division_assignments(
+            current,
+            payload.divisions,
+            existing_member=member,
+        )
+
+    email_to_check = (
+        payload.email if payload.email is not None and payload.email != member.email else None
+    )
+    ext_to_check = (
+        payload.external_id
+        if "external_id" in payload.model_fields_set
+        and payload.external_id is not None
+        and payload.external_id != member.external_id
+        else None
+    )
+    await _ensure_unique_member_fields(
+        session,
+        email=email_to_check,
+        external_id=ext_to_check,
+        exclude_member_id=member.id,
+    )
+
+    divisions_by_id: dict[uuid.UUID, Division] = {}
+    if payload.divisions is not None:
+        divisions_by_id = await _load_divisions_map(
+            session,
+            [assignment.division_id for assignment in payload.divisions],
+        )
+
+    diff: dict[str, dict[str, Any]] = {}
+    if payload.display_name is not None and payload.display_name != member.display_name:
+        diff["display_name"] = {"before": member.display_name, "after": payload.display_name}
+        member.display_name = payload.display_name
+
+    if payload.email is not None and payload.email != member.email:
+        diff["email"] = {"before": member.email, "after": payload.email}
+        member.email = payload.email
+
+    if "external_id" in payload.model_fields_set and payload.external_id != member.external_id:
+        diff["external_id"] = {"before": member.external_id, "after": payload.external_id}
+        member.external_id = payload.external_id
+
+    if payload.status is not None and payload.status != member.status:
+        diff["status"] = {"before": member.status.value, "after": payload.status.value}
+        member.status = payload.status
+
+    if payload.divisions is not None:
+        before_divisions = [
+            {"division_id": str(m.division_id), "role": m.role.value}
+            for m in sorted(member.division_memberships, key=lambda item: str(item.division_id))
+        ]
+        after_divisions = [
+            {"division_id": str(d.division_id), "role": d.role.value}
+            for d in sorted(payload.divisions, key=lambda item: str(item.division_id))
+        ]
+        target_roles = {
+            assignment.division_id: assignment.role for assignment in payload.divisions
+        }
+        existing_by_div: dict[uuid.UUID, MemberDivision] = {}
+        for membership in list(member.division_memberships):
+            if membership.division_id in target_roles:
+                membership.role = target_roles[membership.division_id]
+                existing_by_div[membership.division_id] = membership
+            else:
+                member.division_memberships.remove(membership)
+
+        await session.flush()
+
+        for assignment in payload.divisions:
+            if assignment.division_id not in existing_by_div:
+                member.division_memberships.append(
+                    MemberDivision(
+                        member_id=member.id,
+                        division_id=assignment.division_id,
+                        role=assignment.role,
+                        division=divisions_by_id[assignment.division_id],
+                    )
+                )
+
+        if before_divisions != after_divisions:
+            diff["divisions"] = {"before": before_divisions, "after": after_divisions}
+
+    if diff:
+        member.updated_at = datetime.now(UTC)
+
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Member update conflicts with an existing record",
+        ) from exc
+
+    await append_audit_log(
+        session,
+        actor_id=str(current.member.id),
+        actor_type=actor_type_for_authenticated(current),
+        action="member.updated",
+        target_resource=f"member:{member.id}",
+        metadata_diff=diff,
+    )
+    await session.commit()
+    reloaded = await _load_member_with_divisions(session, member.id)
+    return member_to_detail_response(reloaded or member)
+
+
+@router.post(
+    "/{member_id}/invite",
+    status_code=http_status.HTTP_201_CREATED,
+    response_model=MemberInviteResponse,
+)
+async def invite_member(
+    member_id: uuid.UUID,
+    current: Annotated[AuthenticatedMember, Depends(require_member_manager)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    mailer: Annotated[MailerProtocol, Depends(get_mailer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    payload: MemberInviteRequest | None = None,
+) -> MemberInviteResponse:
+    """Issue a personal 7-day onboarding QR token and optionally email the join link."""
+    member = await _load_member_with_divisions(session, member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Member not found",
+        )
+
+    _ensure_coach_target_access(current, member)
+    effective_payload = payload or MemberInviteRequest()
+
+    invite = await create_personal_invite(
+        session,
+        mailer,
+        member=member,
+        actor=current,
+        settings=settings,
+        send_email=effective_payload.send_email,
+    )
+    await session.commit()
+    return invite
+
+
+@router.post(
+    "/{member_id}/deactivate",
+    status_code=http_status.HTTP_200_OK,
+    response_model=MemberDeactivateResponse,
+)
+async def deactivate_member_endpoint(
+    member_id: uuid.UUID,
+    current: Annotated[AuthenticatedMember, Depends(require_board_or_admin)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    offboard_hook: Annotated[OffboardHook, Depends(get_offboard_hook)],
+    payload: MemberDeactivateRequest | None = None,
+) -> MemberDeactivateResponse:
+    """Suspend or mark a member as left, revoke active tokens, and run offboarding hook."""
+    member = await _load_member_with_divisions(session, member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Member not found",
+        )
+
+    effective_payload = payload or MemberDeactivateRequest()
+    updated_member, revoked_count = await deactivate_member(
+        session,
+        member=member,
+        target_status=effective_payload.status,
+        actor=current,
+        reason=effective_payload.reason,
+        offboard_hook=offboard_hook,
+    )
+    await session.commit()
+    reloaded = await _load_member_with_divisions(session, updated_member.id)
+    return MemberDeactivateResponse(
+        member=member_to_detail_response(reloaded or updated_member),
+        revoked_tokens_count=revoked_count,
+    )
