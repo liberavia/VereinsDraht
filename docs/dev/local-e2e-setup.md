@@ -7,7 +7,7 @@ Diese Anleitung beschreibt das vollständige lokale Setup für Entwicklung, Seed
 ## 1. Voraussetzungen
 
 * **Python 3.14** (bzw. mindestens Python 3.12+ gemäß [backend/pyproject.toml](../../backend/pyproject.toml); CI und Container nutzen Python 3.14)
-* **Node.js 22** + `npm` (für `admin-ui/`)
+* **Node.js 24 LTS** (mind. 22+) + `npm` (für `admin-ui/`; CI nutzt Node.js 24)
 * **`podman compose`** (rootless) **oder** **`docker compose`**
 * **`pg_dump` (PostgreSQL Client Tools)** auf dem Host, falls `scripts/migrate.py` mit Pre-Migration-Backup lokal ausgeführt wird
 
