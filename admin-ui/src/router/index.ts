@@ -7,6 +7,7 @@ import {
 } from 'vue-router';
 import AdminLayout from '../layouts/AdminLayout.vue';
 import { useAuthStore, type AdminMinRole } from '../stores/auth';
+import AboutView from '../views/AboutView.vue';
 import AuditLogView from '../views/AuditLogView.vue';
 import AuthCallbackView from '../views/AuthCallbackView.vue';
 import BrandingSettingsView from '../views/BrandingSettingsView.vue';
@@ -148,6 +149,17 @@ export const routes: RouteRecordRaw[] = [
           minRole: 'admin',
           title: 'System-Status',
           description: 'Systemdiagnose, Schnittstellenstatus und administrative Konfiguration.',
+        },
+      },
+      {
+        path: 'about',
+        name: 'about',
+        component: AboutView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Über VereinsDraht',
+          description: 'Einsatzzweck, Funktionsumfang, Abgrenzung, Lizenz und Vereinsinfos.',
         },
       },
     ],

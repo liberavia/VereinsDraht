@@ -121,13 +121,14 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
       expect(router.currentRoute.value.query.denied).toBe('1');
     }
 
-    // Sidebar renders only coach-allowed items (4 items)
+    // Sidebar renders only coach-allowed items (5 items incl. About)
     const navLinks = wrapper.findAll('[data-testid="admin-nav-link"]');
     expect(navLinks.map((node) => node.text())).toEqual([
       'Dashboard',
       'Mitglieder & Onboarding',
       'Hallen',
       'Trainings & RSVP',
+      'Über VereinsDraht',
     ]);
     expect(wrapper.find('[data-testid="user-role-badge"]').text()).toBe('Trainer');
   });
@@ -147,7 +148,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
 
     const { router } = await setupAuthenticatedRouter(boardUser, '/');
 
-    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/trainings', '/audit-logs', '/branding']) {
+    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/trainings', '/audit-logs', '/branding', '/about']) {
       await router.push(allowedPath);
       expect(router.currentRoute.value.path).toBe(allowedPath);
     }
