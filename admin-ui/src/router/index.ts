@@ -101,8 +101,8 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           requiresAuth: true,
           minRole: 'coach',
-          title: 'Hallen',
-          description: 'Sportstätten, Hallenzeiten und Auslastung im Blick behalten.',
+          title: 'Sportstätten',
+          description: 'Sportstätten, Trainingsorte und Auslastung im Blick behalten.',
         },
       },
       {

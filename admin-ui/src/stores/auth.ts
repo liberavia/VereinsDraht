@@ -47,9 +47,9 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   },
   {
     to: '/facilities',
-    label: 'Hallen',
+    label: 'Sportstätten',
     minRole: 'coach',
-    description: 'Sportstätten, Hallenzeiten und Auslastung im Blick behalten.',
+    description: 'Sportstätten, Trainingsorte und Auslastung im Blick behalten.',
   },
   {
     to: '/trainings',

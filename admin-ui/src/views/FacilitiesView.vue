@@ -92,7 +92,7 @@ async function loadFacilities(): Promise<void> {
     facilities.value = await fetchFacilities(token);
   } catch (err) {
     loadError.value =
-      err instanceof Error ? err.message : 'Hallen konnten nicht geladen werden.';
+      err instanceof Error ? err.message : 'Sportstätten konnten nicht geladen werden.';
   } finally {
     loading.value = false;
   }
@@ -112,7 +112,7 @@ async function handleSubmit(): Promise<void> {
   const name = form.name.trim();
   const address = form.address.trim();
   if (!name) {
-    formError.value = 'Der Name der Halle darf nicht leer sein.';
+    formError.value = 'Der Name der Sportstätte darf nicht leer sein.';
     return;
   }
   if (!address) {
@@ -143,18 +143,18 @@ async function handleSubmit(): Promise<void> {
         item.id === updated.id ? updated : item,
       );
       resetForm();
-      statusSuccess.value = `Halle „${updated.name}“ wurde aktualisiert.`;
+      statusSuccess.value = `Sportstätte „${updated.name}“ wurde aktualisiert.`;
     } else {
       const created = await createFacility(token, payload);
       facilities.value = [...facilities.value, created].sort((a, b) =>
         a.name.localeCompare(b.name, 'de'),
       );
       resetForm();
-      statusSuccess.value = `Halle „${created.name}“ wurde angelegt.`;
+      statusSuccess.value = `Sportstätte „${created.name}“ wurde angelegt.`;
     }
   } catch (err) {
     formError.value =
-      err instanceof Error ? err.message : 'Speichern der Halle fehlgeschlagen.';
+      err instanceof Error ? err.message : 'Speichern der Sportstätte fehlgeschlagen.';
   } finally {
     saving.value = false;
   }
@@ -188,10 +188,10 @@ async function confirmDelete(facility: Facility): Promise<void> {
       resetForm();
     }
     confirmDeleteId.value = null;
-    statusSuccess.value = `Halle „${facility.name}“ wurde gelöscht.`;
+    statusSuccess.value = `Sportstätte „${facility.name}“ wurde gelöscht.`;
   } catch (err) {
     deleteError.value =
-      err instanceof Error ? err.message : 'Löschen der Halle fehlgeschlagen.';
+      err instanceof Error ? err.message : 'Löschen der Sportstätte fehlgeschlagen.';
   } finally {
     deletingId.value = null;
   }
@@ -205,9 +205,9 @@ onMounted(() => {
 <template>
   <div class="space-y-6">
     <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs">
-      <h1 class="text-2xl font-bold text-[var(--brand-secondary)]">Hallen-Stammdaten</h1>
+      <h1 class="text-2xl font-bold text-[var(--brand-secondary)]">Sportstätten-Stammdaten</h1>
       <p class="mt-1 text-sm text-slate-600">
-        Sporthallen, Hallenteile, Adressen und Anfahrtslinks zentral verwalten.
+        Sporthallen, Sportplätze, Schwimmbäder, Adressen und Anfahrtslinks zentral verwalten.
       </p>
     </section>
 
@@ -243,7 +243,7 @@ onMounted(() => {
       <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-1">
         <div class="flex items-center justify-between gap-2">
           <h2 data-testid="facility-form-title" class="text-lg font-semibold text-slate-900">
-            {{ isEditing ? 'Halle bearbeiten' : 'Neue Halle' }}
+            {{ isEditing ? 'Sportstätte bearbeiten' : 'Neue Sportstätte' }}
           </h2>
           <button
             v-if="isEditing"
@@ -289,14 +289,14 @@ onMounted(() => {
 
           <div>
             <label for="facility-hall-section" class="block text-sm font-medium text-slate-700">
-              Hallenteil
+              Bereich / Hallenteil
             </label>
             <input
               id="facility-hall-section"
               v-model="form.hall_section"
               type="text"
               maxlength="100"
-              placeholder="z. B. Feld A / Großhalle"
+              placeholder="z. B. Feld A / Großhalle / Bahn 3"
               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
             />
           </div>
@@ -348,7 +348,7 @@ onMounted(() => {
                 ? 'Speichern…'
                 : isEditing
                   ? 'Änderungen speichern'
-                  : 'Halle anlegen'
+                  : 'Sportstätte anlegen'
             }}
           </button>
         </form>
@@ -361,7 +361,7 @@ onMounted(() => {
           data-testid="facilities-loading"
           class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-2xs"
         >
-          Hallen werden geladen…
+          Sportstätten werden geladen…
         </div>
 
         <div
@@ -369,7 +369,7 @@ onMounted(() => {
           data-testid="facilities-empty"
           class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-2xs"
         >
-          Noch keine Hallen hinterlegt.
+          Noch keine Sportstätten hinterlegt.
         </div>
 
         <div v-else class="grid gap-4 sm:grid-cols-2">

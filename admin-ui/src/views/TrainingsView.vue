@@ -609,14 +609,14 @@ onMounted(() => {
 
               <div>
                 <label for="series-facility" class="block text-xs font-semibold text-slate-700">
-                  Halle (optional)
+                  Sportstätte (optional)
                 </label>
                 <select
                   id="series-facility"
                   v-model="seriesForm.facility_id"
                   class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
                 >
-                  <option value="">Keine Halle</option>
+                  <option value="">Keine Sportstätte</option>
                   <option
                     v-for="facility in facilities"
                     :key="facility.id"
