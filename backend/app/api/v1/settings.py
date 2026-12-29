@@ -13,6 +13,7 @@ from app.models.audit_log import ActorType
 from app.models.club_settings import ClubSettings
 from app.schemas.settings import BrandingUpdateRequest, WellKnownResponse
 from app.security.audit import append_audit_log
+from app.security.rbac import AuthenticatedMember, require_board_or_admin
 
 BRANDING_FIELDS: tuple[str, ...] = (
     "club_name",
@@ -28,9 +29,11 @@ BRANDING_FIELDS: tuple[str, ...] = (
 )
 
 
-async def require_branding_admin() -> str:
-    """Placeholder authorization guard for club branding updates (wired in #11)."""
-    return "system-admin"
+async def require_branding_admin(
+    current: Annotated[AuthenticatedMember, Depends(require_board_or_admin)],
+) -> str:
+    """Require board or system administrator privileges for club branding updates."""
+    return str(current.member.id)
 
 
 def _build_default_branding(settings: Settings) -> WellKnownResponse:

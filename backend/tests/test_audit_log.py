@@ -362,6 +362,7 @@ async def test_api_audit_logs_list_verify_and_export(
     monkeypatch.setattr(audit_logs_api, "query_audit_logs", _fake_query_audit_logs)
     monkeypatch.setattr(audit_logs_api, "verify_audit_chain", _fake_verify_audit_chain)
     app.dependency_overrides[get_db_session] = _fake_db_session
+    app.dependency_overrides[require_audit_access] = lambda: None
 
     try:
         transport = httpx.ASGITransport(app=app)
