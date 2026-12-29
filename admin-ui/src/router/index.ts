@@ -1,0 +1,206 @@
+import {
+  createRouter,
+  createWebHistory,
+  type RouteRecordRaw,
+  type Router,
+  type RouterHistory,
+} from 'vue-router';
+import AdminLayout from '../layouts/AdminLayout.vue';
+import { useAuthStore, type AdminMinRole } from '../stores/auth';
+import AuthCallbackView from '../views/AuthCallbackView.vue';
+import DashboardView from '../views/DashboardView.vue';
+import LoginView from '../views/LoginView.vue';
+import PlaceholderSectionView from '../views/PlaceholderSectionView.vue';
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    public?: boolean;
+    requiresAuth?: boolean;
+    minRole?: AdminMinRole;
+    adminShell?: boolean;
+    standalone?: boolean;
+    title?: string;
+    description?: string;
+  }
+}
+
+export const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'login',
+    component: LoginView,
+    meta: {
+      public: true,
+      standalone: true,
+      title: 'Anmeldung',
+    },
+  },
+  {
+    path: '/auth/callback',
+    name: 'auth-callback',
+    component: AuthCallbackView,
+    meta: {
+      public: true,
+      standalone: true,
+      title: 'Anmeldung wird bestätigt',
+    },
+  },
+  {
+    path: '/',
+    component: AdminLayout,
+    meta: {
+      requiresAuth: true,
+      adminShell: true,
+    },
+    children: [
+      {
+        path: '',
+        name: 'dashboard',
+        component: DashboardView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Dashboard',
+          description: 'Übersicht über aktive Bereiche, Rollen und nächste Schritte.',
+        },
+      },
+      {
+        path: 'members',
+        name: 'members',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Mitglieder & Onboarding',
+          description: 'Mitgliederprofile, Aufnahmen und Abteilungszuordnungen verwalten.',
+        },
+      },
+      {
+        path: 'divisions',
+        name: 'divisions',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'board',
+          title: 'Abteilungen',
+          description: 'Abteilungen, Leitungsrollen und Matrix-Räume konfigurieren.',
+        },
+      },
+      {
+        path: 'facilities',
+        name: 'facilities',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Hallen',
+          description: 'Sportstätten, Hallenzeiten und Auslastung im Blick behalten.',
+        },
+      },
+      {
+        path: 'trainings',
+        name: 'trainings',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Trainings & RSVP',
+          description: 'Trainingseinheiten, Serien und Zu-/Absagen koordinieren.',
+        },
+      },
+      {
+        path: 'audit-logs',
+        name: 'audit-logs',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'board',
+          title: 'Audit-Log',
+          description:
+            'Nachvollziehbare Protokollierung sicherheits- und datenrelevanter Aktionen.',
+        },
+      },
+      {
+        path: 'branding',
+        name: 'branding',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'board',
+          title: 'Branding & Rechtstexte',
+          description:
+            'Vereinsname, Farben, Logo sowie Impressum- und Datenschutz-Links pflegen.',
+        },
+      },
+      {
+        path: 'system',
+        name: 'system',
+        component: PlaceholderSectionView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'admin',
+          title: 'System-Status',
+          description: 'Systemdiagnose, Schnittstellenstatus und administrative Konfiguration.',
+        },
+      },
+    ],
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: { name: 'dashboard' },
+  },
+];
+
+/**
+ * Create the Admin-UI router with RBAC navigation guards.
+ */
+export function createAdminRouter(history: RouterHistory = createWebHistory('/admin/')): Router {
+  const router = createRouter({
+    history,
+    routes,
+  });
+
+  router.beforeEach(async (to) => {
+    const authStore = useAuthStore();
+
+    if (authStore.accessToken && !authStore.hydrated) {
+      await authStore.hydrateSession();
+    }
+
+    const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
+    if (requiresAuth && !authStore.isAuthenticated) {
+      return {
+        name: 'login',
+        query: { redirect: to.fullPath },
+      };
+    }
+
+    if (to.name === 'login' && authStore.isAuthenticated) {
+      return { name: 'dashboard' };
+    }
+
+    const requiredRoles = to.matched
+      .map((record) => record.meta.minRole)
+      .filter((role): role is AdminMinRole => Boolean(role));
+
+    for (const minRole of requiredRoles) {
+      if (!authStore.hasMinRole(minRole)) {
+        if (to.name === 'dashboard') {
+          return true;
+        }
+        return {
+          name: 'dashboard',
+          query: { denied: '1' },
+        };
+      }
+    }
+
+    return true;
+  });
+
+  return router;
+}
+
+const router = createAdminRouter();
+
+export default router;
