@@ -59,6 +59,7 @@ class Member(Base):
     division_memberships: Mapped[list["MemberDivision"]] = relationship(
         back_populates="member",
         cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     @validates("email")

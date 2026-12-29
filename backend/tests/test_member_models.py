@@ -12,7 +12,7 @@ from types import ModuleType
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import UniqueConstraint, inspect
+from sqlalchemy import UniqueConstraint, delete, inspect
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -257,6 +257,8 @@ async def test_live_postgres_member_constraints_and_downgrade() -> None:
             division_a = Division(slug=slug_a, name="Fußball")
             session.add_all([member_a, division_a])
             await session.commit()
+            member_id = member_a.id
+            division_id = division_a.id
 
             # Duplicate email must violate unique index ix_members_email.
             session.add(Member(display_name="Alice Clone", email=email_a))
@@ -273,8 +275,8 @@ async def test_live_postgres_member_constraints_and_downgrade() -> None:
             # Duplicate (member_id, division_id) must violate unique constraint.
             session.add(
                 MemberDivision(
-                    member_id=member_a.id,
-                    division_id=division_a.id,
+                    member_id=member_id,
+                    division_id=division_id,
                     role=DivisionRole.BOARD,
                 )
             )
@@ -282,8 +284,8 @@ async def test_live_postgres_member_constraints_and_downgrade() -> None:
 
             session.add(
                 MemberDivision(
-                    member_id=member_a.id,
-                    division_id=division_a.id,
+                    member_id=member_id,
+                    division_id=division_id,
                     role=DivisionRole.MEMBER,
                 )
             )
@@ -293,7 +295,7 @@ async def test_live_postgres_member_constraints_and_downgrade() -> None:
 
             # AuthToken insertion with JSONB metadata should succeed.
             token = AuthToken(
-                member_id=member_a.id,
+                member_id=member_id,
                 token_hash=uuid.uuid4().hex * 2,
                 token_type=TokenType.MAGIC_LINK,
                 expires_at=datetime.now(UTC) + timedelta(minutes=15),
@@ -302,9 +304,9 @@ async def test_live_postgres_member_constraints_and_downgrade() -> None:
             session.add(token)
             await session.commit()
 
-            # Clean up test fixtures.
-            await session.delete(member_a)
-            await session.delete(division_a)
+            # Clean up test fixtures (relies on ON DELETE CASCADE for memberships/tokens).
+            await session.execute(delete(Member).where(Member.id == member_id))
+            await session.execute(delete(Division).where(Division.id == division_id))
             await session.commit()
 
         # Verify clean downgrade to 0001_audit_logs and re-upgrade to head.
