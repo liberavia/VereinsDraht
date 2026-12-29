@@ -576,9 +576,87 @@ describe('Admin-UI FacilitiesView, TrainingsView & RsvpSummaryCard', () => {
     // Collapse attendee list
     await rsvpCard.find('[data-testid="rsvp-toggle-details-btn"]').trigger('click');
     expect(rsvpCard.find('[data-testid="rsvp-attendee-list"]').exists()).toBe(false);
+
+    // Visible text must not contain confusing "RSVP" wording
+    expect(wrapper.text().toLowerCase()).not.toContain('rsvp');
+    expect(wrapper.text()).toContain('Trainingszeiten & Zu-/Absagen');
+    expect(wrapper.text()).toContain('Kommende Trainingstermine & Rückmeldungen');
   });
 
-  it('RsvpSummaryCard renders cancelled badge and empty attendee state standalone', async () => {
+  it('TrainingsView renders interactive HelpTooltip with aria-describedby and keyboard Escape support', async () => {
+    seedAuth(
+      makeUser({
+        is_system_admin: true,
+      }),
+      'admin-token',
+    );
+
+    const divisions: Division[] = [
+      {
+        id: 'div-1',
+        slug: 'turnen',
+        name: 'Turnen',
+        matrix_space_id: null,
+        announcements_room_id: null,
+        team_chat_room_id: null,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/v1/divisions') {
+        return jsonResponse(divisions);
+      }
+      if (url === '/api/v1/facilities') {
+        return jsonResponse([]);
+      }
+      if (url.startsWith('/api/v1/trainings/series')) {
+        return jsonResponse([]);
+      }
+      if (url.startsWith('/api/v1/trainings/sessions')) {
+        return jsonResponse([]);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mount(TrainingsView, {
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    const trigger = wrapper.find('[data-testid="help-tooltip-trigger"][aria-label="Hilfe zur Vorlaufzeit"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes('aria-expanded')).toBe('false');
+    expect(trigger.attributes('aria-describedby')).toBeUndefined();
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(false);
+
+    // Hover opens tooltip and sets aria-describedby
+    await trigger.trigger('mouseenter');
+    const tooltip = wrapper.find('[data-testid="help-tooltip-content"]');
+    expect(tooltip.exists()).toBe(true);
+    expect(tooltip.text()).toContain('Zu- und Absagen');
+    expect(trigger.attributes('aria-expanded')).toBe('true');
+    expect(trigger.attributes('aria-describedby')).toBe(tooltip.attributes('id'));
+
+    await trigger.trigger('mouseleave');
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(false);
+    expect(trigger.attributes('aria-describedby')).toBeUndefined();
+
+    // Focus opens and Escape closes
+    await trigger.trigger('focus');
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(true);
+    await trigger.trigger('keydown.escape');
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(false);
+
+    // Click toggles open and closed (mobile/touch support)
+    await trigger.trigger('click');
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(true);
+    await trigger.trigger('click');
+    expect(wrapper.find('[data-testid="help-tooltip-content"]').exists()).toBe(false);
+  });
+
+  it('RsvpSummaryCard renders cancelled badge and empty attendee state standalone without RSVP wording', async () => {
     const wrapper = mount(RsvpSummaryCard, {
       props: {
         session: {
@@ -613,11 +691,15 @@ describe('Admin-UI FacilitiesView, TrainingsView & RsvpSummaryCard', () => {
 
     expect(wrapper.find('[data-testid="rsvp-cancelled-badge"]').text()).toBe('Abgesagt');
     expect(wrapper.find('[data-testid="rsvp-division-badge"]').text()).toBe('Leichtathletik');
+    expect(wrapper.find('[data-testid="rsvp-toggle-details-btn"]').text()).toBe('Rückmeldungen anzeigen');
+    expect(wrapper.text().toLowerCase()).not.toContain('rsvp');
 
     await wrapper.find('[data-testid="rsvp-toggle-details-btn"]').trigger('click');
     expect(wrapper.emitted('toggle-details')).toEqual([['sess-cancelled']]);
+    expect(wrapper.find('[data-testid="rsvp-toggle-details-btn"]').text()).toBe('Rückmeldungen ausblenden');
     expect(wrapper.find('[data-testid="rsvp-details-empty"]').text()).toContain(
       'noch keine Rückmeldungen',
     );
+    expect(wrapper.text().toLowerCase()).not.toContain('rsvp');
   });
 });

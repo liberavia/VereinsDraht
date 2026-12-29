@@ -127,7 +127,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
       'Dashboard',
       'Mitglieder & Onboarding',
       'Sportstätten',
-      'Trainings & RSVP',
+      'Trainings & Zu-/Absagen',
       'Über VereinsDraht',
     ]);
     expect(wrapper.find('[data-testid="user-role-badge"]').text()).toBe('Trainer');
