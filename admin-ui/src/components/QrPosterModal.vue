@@ -258,11 +258,11 @@ onBeforeUnmount(() => {
     aria-modal="true"
     :aria-label="title"
     data-testid="qr-poster-modal"
-    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:items-center sm:p-6 print:static print:bg-transparent print:p-0"
+    class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:p-6 print:static print:overflow-visible print:bg-transparent print:p-0"
     @click.self="emit('close')"
   >
     <div
-      class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-slate-100 p-4 shadow-2xl sm:p-6 print:max-w-none print:border-none print:bg-white print:p-0 print:shadow-none"
+      class="my-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-slate-100 p-4 shadow-2xl sm:p-6 print:my-0 print:max-w-none print:border-none print:bg-white print:p-0 print:shadow-none"
     >
       <!-- Modal Action Header (hidden when printing) -->
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
