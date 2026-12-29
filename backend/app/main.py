@@ -15,6 +15,7 @@ from app.api.v1.divisions import router as divisions_router
 from app.api.v1.facilities import router as facilities_router
 from app.api.v1.members import router as members_router
 from app.api.v1.members_import import router as members_import_router
+from app.api.v1.self_join import router as self_join_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.settings import well_known_router
 from app.api.v1.trainings import router as trainings_router
@@ -57,6 +58,7 @@ app = FastAPI(
 app.include_router(well_known_router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(divisions_router, prefix="/api/v1")
+app.include_router(self_join_router, prefix="/api/v1")
 app.include_router(members_import_router, prefix="/api/v1")
 app.include_router(members_router, prefix="/api/v1")
 app.include_router(facilities_router, prefix="/api/v1")
