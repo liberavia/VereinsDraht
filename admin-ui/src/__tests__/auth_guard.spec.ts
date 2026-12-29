@@ -126,7 +126,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     expect(navLinks.map((node) => node.text())).toEqual([
       'Dashboard',
       'Mitglieder & Onboarding',
-      'Hallen',
+      'Sportstätten',
       'Trainings & RSVP',
       'Über VereinsDraht',
     ]);
