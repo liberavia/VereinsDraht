@@ -11,9 +11,11 @@ import AuditLogView from '../views/AuditLogView.vue';
 import AuthCallbackView from '../views/AuthCallbackView.vue';
 import BrandingSettingsView from '../views/BrandingSettingsView.vue';
 import DashboardView from '../views/DashboardView.vue';
+import FacilitiesView from '../views/FacilitiesView.vue';
 import LoginView from '../views/LoginView.vue';
 import PlaceholderSectionView from '../views/PlaceholderSectionView.vue';
 import SystemStatusView from '../views/SystemStatusView.vue';
+import TrainingsView from '../views/TrainingsView.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -92,7 +94,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'facilities',
         name: 'facilities',
-        component: PlaceholderSectionView,
+        component: FacilitiesView,
         meta: {
           requiresAuth: true,
           minRole: 'coach',
@@ -103,7 +105,7 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'trainings',
         name: 'trainings',
-        component: PlaceholderSectionView,
+        component: TrainingsView,
         meta: {
           requiresAuth: true,
           minRole: 'coach',
