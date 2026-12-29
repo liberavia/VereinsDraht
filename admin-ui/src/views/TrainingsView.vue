@@ -66,10 +66,10 @@ const seriesForm = reactive({
   active: true,
 });
 
-const coachDivisionIds = computed(() => {
+const managedDivisionIds = computed(() => {
   const ids = new Set<string>();
   for (const division of authStore.user?.divisions ?? []) {
-    if (division.role === 'coach') {
+    if (division.role === 'division_head' || division.role === 'coach') {
       ids.add(division.division_id);
     }
   }
@@ -80,7 +80,7 @@ const visibleDivisions = computed<Division[]>(() => {
   if (authStore.isBoard) {
     return allDivisions.value;
   }
-  return allDivisions.value.filter((division) => coachDivisionIds.value.has(division.id));
+  return allDivisions.value.filter((division) => managedDivisionIds.value.has(division.id));
 });
 
 const visibleDivisionIdSet = computed(

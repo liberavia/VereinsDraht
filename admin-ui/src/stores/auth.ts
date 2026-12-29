@@ -9,12 +9,13 @@ import {
 
 export const ACCESS_TOKEN_STORAGE_KEY = 'vereinsdraht_access_token';
 
-export type AdminMinRole = 'coach' | 'board' | 'admin';
-export type HighestRole = 'admin' | 'board' | 'coach' | 'member';
+export type AdminMinRole = 'coach' | 'division_head' | 'board' | 'admin';
+export type HighestRole = 'admin' | 'board' | 'division_head' | 'coach' | 'member';
 
 export const ROLE_LABELS: Record<HighestRole, string> = {
   admin: 'System-Admin',
   board: 'Vorstand',
+  division_head: 'Abteilungsleiter',
   coach: 'Trainer',
   member: 'Mitglied',
 };
@@ -123,9 +124,14 @@ export const useAuthStore = defineStore('auth', () => {
       isSystemAdmin.value ||
       Boolean(user.value?.divisions.some((division) => division.role === 'board')),
   );
-  const isCoach = computed(
+  const isDivisionHead = computed(
     () =>
       isBoard.value ||
+      Boolean(user.value?.divisions.some((division) => division.role === 'division_head')),
+  );
+  const isCoach = computed(
+    () =>
+      isDivisionHead.value ||
       Boolean(user.value?.divisions.some((division) => division.role === 'coach')),
   );
 
@@ -139,6 +145,9 @@ export const useAuthStore = defineStore('auth', () => {
     if (isBoard.value) {
       return 'board';
     }
+    if (isDivisionHead.value) {
+      return 'division_head';
+    }
     if (isCoach.value) {
       return 'coach';
     }
@@ -151,6 +160,8 @@ export const useAuthStore = defineStore('auth', () => {
         return isSystemAdmin.value;
       case 'board':
         return isBoard.value;
+      case 'division_head':
+        return isDivisionHead.value;
       case 'coach':
         return isCoach.value;
     }
@@ -234,6 +245,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isSystemAdmin,
     isBoard,
+    isDivisionHead,
     isCoach,
     highestRole,
     hasMinRole,

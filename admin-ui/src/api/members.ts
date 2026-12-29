@@ -3,7 +3,7 @@ import type { Division } from './trainings';
 
 export type { Division };
 
-export type DivisionRole = 'board' | 'coach' | 'member';
+export type DivisionRole = 'board' | 'division_head' | 'coach' | 'member';
 export type MemberStatus = 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'LEFT';
 
 export interface DivisionCreatePayload {

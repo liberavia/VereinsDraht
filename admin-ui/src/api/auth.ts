@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 
-export type DivisionRole = 'board' | 'coach' | 'member';
+export type DivisionRole = 'board' | 'division_head' | 'coach' | 'member';
 
 export interface AuthMeDivision {
   division_id: string;
