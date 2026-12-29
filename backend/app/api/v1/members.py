@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import status as http_status
 from sqlalchemy import or_, select
@@ -15,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
+from app.matrix.client import MatrixClientError
 from app.models.division import Division, DivisionRole
 from app.models.member import Member, MemberDivision, MemberStatus
 from app.schemas.onboarding import (
@@ -50,6 +53,7 @@ from app.services.onboarding import (
 )
 
 router = APIRouter(prefix="/members", tags=["members"])
+logger = logging.getLogger(__name__)
 
 
 def _is_admin_or_board(current: AuthenticatedMember) -> bool:
@@ -104,18 +108,43 @@ def _ensure_division_manager_assignments(
 
     managed_ids = _managed_division_ids(current)
     head_ids = _head_division_ids(current)
-    if not assignments:
-        raise HTTPException(
-            status_code=http_status.HTTP_403_FORBIDDEN,
-            detail="Division heads and coaches must assign at least one managed division",
-        )
 
-    for item in assignments:
-        if item.division_id not in managed_ids:
+    if existing_member is not None:
+        existing_foreign = {
+            membership.division_id: membership.role
+            for membership in existing_member.division_memberships
+            if membership.division_id not in managed_ids
+        }
+        submitted_foreign = {
+            item.division_id: item.role
+            for item in assignments
+            if item.division_id not in managed_ids
+        }
+        if submitted_foreign != existing_foreign:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Cannot alter memberships in divisions you do not manage",
+            )
+    else:
+        if any(item.division_id not in managed_ids for item in assignments):
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions to assign members to this division",
             )
+
+    managed_assignments = [item for item in assignments if item.division_id in managed_ids]
+    if existing_member is None and not managed_assignments:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="Division heads and coaches must assign at least one managed division",
+        )
+    if not assignments:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="Division heads and coaches must keep at least one division assignment",
+        )
+
+    for item in managed_assignments:
         if item.division_id in head_ids:
             if item.role not in {DivisionRole.MEMBER, DivisionRole.COACH}:
                 raise HTTPException(
@@ -126,16 +155,6 @@ def _ensure_division_manager_assignments(
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Coaches may only assign the member role",
-            )
-
-    if existing_member is not None:
-        foreign_divisions = {
-            membership.division_id for membership in existing_member.division_memberships
-        } - managed_ids
-        if foreign_divisions:
-            raise HTTPException(
-                status_code=http_status.HTTP_403_FORBIDDEN,
-                detail="Cannot alter memberships in divisions you do not manage",
             )
 
 
@@ -337,6 +356,7 @@ async def update_member(
     payload: MemberUpdateRequest,
     current: Annotated[AuthenticatedMember, Depends(require_member_manager)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    sync_hook: Annotated[ReactivateHook, Depends(get_reactivate_hook)],
 ) -> MemberDetailResponse:
     """Update a club member's profile or division assignments with RBAC and audit diff."""
     member = await _load_member_with_divisions(session, member_id)
@@ -348,14 +368,19 @@ async def update_member(
 
     _ensure_division_manager_target_access(current, member)
     if not _is_admin_or_board(current):
+        head_ids = _head_division_ids(current)
         target_is_privileged = member.is_system_admin or any(
             m.role in {DivisionRole.BOARD, DivisionRole.DIVISION_HEAD}
             for m in member.division_memberships
         )
-        if target_is_privileged:
+        target_is_unmanaged_coach = any(
+            m.role == DivisionRole.COACH and m.division_id not in head_ids
+            for m in member.division_memberships
+        )
+        if target_is_privileged or target_is_unmanaged_coach:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
-                detail="Only board or system administrators can modify privileged accounts",
+                detail="Insufficient role hierarchy to modify this member account",
             )
     if payload.status in (MemberStatus.SUSPENDED, MemberStatus.LEFT):
         raise HTTPException(
@@ -471,7 +496,24 @@ async def update_member(
     )
     await session.commit()
     reloaded = await _load_member_with_divisions(session, member.id)
-    return member_to_detail_response(reloaded or member)
+    effective_member = reloaded or member
+
+    if (
+        "divisions" in diff
+        and effective_member.status == MemberStatus.ACTIVE
+        and effective_member.matrix_user_id
+    ):
+        try:
+            await sync_hook(effective_member)
+            await session.commit()
+        except (MatrixClientError, httpx.HTTPError) as exc:
+            logger.warning(
+                "Matrix room/power-level sync failed after member %s update: %s",
+                effective_member.id,
+                exc,
+            )
+
+    return member_to_detail_response(effective_member)
 
 
 @router.post(

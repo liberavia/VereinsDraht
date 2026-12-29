@@ -11,6 +11,7 @@ import {
   fetchPendingMembers,
   reactivateMember,
   rejectPendingMember,
+  updateMember,
   type Division,
   type DivisionRole,
   type MemberDetail,
@@ -131,6 +132,29 @@ const reactivateModal = reactive<{
   error: null,
 });
 
+// Edit Member & Roles dialog state (hierarchical RBAC)
+const editModal = reactive<{
+  open: boolean;
+  member: MemberDetail | null;
+  display_name: string;
+  email: string;
+  external_id: string;
+  editableAssignments: MemberDivisionAssignment[];
+  readonlyForeignDivisions: MemberDetail['divisions'];
+  submitting: boolean;
+  error: string | null;
+}>({
+  open: false,
+  member: null,
+  display_name: '',
+  email: '',
+  external_id: '',
+  editableAssignments: [],
+  readonlyForeignDivisions: [],
+  submitting: false,
+  error: null,
+});
+
 // CSV import modal state (Board/Admin only)
 const csvModalOpen = ref(false);
 
@@ -206,6 +230,28 @@ function handleAssignmentDivisionChange(assignment: MemberDivisionAssignment): v
   if (!allowed.includes(assignment.role)) {
     assignment.role = 'member';
   }
+}
+
+function canEditMember(member: MemberDetail): boolean {
+  if (authStore.isBoard) {
+    return true;
+  }
+  if (member.is_system_admin) {
+    return false;
+  }
+  const hasPrivilegedRole = member.divisions.some(
+    (div) => div.role === 'board' || div.role === 'division_head',
+  );
+  if (hasPrivilegedRole) {
+    return false;
+  }
+  const hasUnmanagedCoachRole = member.divisions.some(
+    (div) => div.role === 'coach' && !headDivisionIds.value.has(div.division_id),
+  );
+  if (hasUnmanagedCoachRole) {
+    return false;
+  }
+  return member.divisions.some((div) => managedDivisionIds.value.has(div.division_id));
 }
 
 const activeDivisionForQr = computed<Division | null>(() => {
@@ -635,6 +681,128 @@ async function confirmReactivate(): Promise<void> {
     reactivateModal.error =
       err instanceof Error ? err.message : 'Reaktivierung fehlgeschlagen.';
     reactivateModal.submitting = false;
+  }
+}
+
+function openEditModal(member: MemberDetail): void {
+  editModal.member = member;
+  editModal.display_name = member.display_name;
+  editModal.email = member.email;
+  editModal.external_id = member.external_id ?? '';
+  editModal.error = null;
+
+  if (authStore.isBoard) {
+    editModal.editableAssignments = member.divisions.map((div) => ({
+      division_id: div.division_id,
+      role: div.role,
+    }));
+    editModal.readonlyForeignDivisions = [];
+  } else {
+    editModal.editableAssignments = member.divisions
+      .filter((div) => managedDivisionIds.value.has(div.division_id))
+      .map((div) => ({
+        division_id: div.division_id,
+        role: div.role,
+      }));
+    editModal.readonlyForeignDivisions = member.divisions.filter(
+      (div) => !managedDivisionIds.value.has(div.division_id),
+    );
+  }
+  editModal.open = true;
+}
+
+function closeEditModal(): void {
+  if (editModal.submitting) {
+    return;
+  }
+  editModal.open = false;
+  editModal.member = null;
+  editModal.display_name = '';
+  editModal.email = '';
+  editModal.external_id = '';
+  editModal.editableAssignments = [];
+  editModal.readonlyForeignDivisions = [];
+  editModal.error = null;
+}
+
+function addEditAssignmentRow(): void {
+  const usedIds = new Set([
+    ...editModal.editableAssignments.map((item) => item.division_id),
+    ...editModal.readonlyForeignDivisions.map((item) => item.division_id),
+  ]);
+  const nextDivision = manageableDivisions.value.find((div) => !usedIds.has(div.id));
+  editModal.editableAssignments.push({
+    division_id: nextDivision?.id ?? '',
+    role: 'member',
+  });
+}
+
+function removeEditAssignmentRow(index: number): void {
+  const totalCount =
+    editModal.editableAssignments.length + editModal.readonlyForeignDivisions.length;
+  if (!authStore.isBoard && totalCount <= 1) {
+    return;
+  }
+  editModal.editableAssignments.splice(index, 1);
+}
+
+async function submitEditMember(): Promise<void> {
+  const token = authStore.accessToken;
+  const target = editModal.member;
+  if (!token || !target) {
+    editModal.error = 'Keine aktive Sitzung gefunden.';
+    return;
+  }
+
+  const trimmedName = editModal.display_name.trim();
+  const trimmedEmail = editModal.email.trim();
+  if (!trimmedName || !trimmedEmail) {
+    editModal.error = 'Name und E-Mail dürfen nicht leer sein.';
+    return;
+  }
+
+  const cleanedEditable = editModal.editableAssignments.filter((item) => item.division_id);
+  const foreignPreserved: MemberDivisionAssignment[] = editModal.readonlyForeignDivisions.map(
+    (item) => ({
+      division_id: item.division_id,
+      role: item.role,
+    }),
+  );
+  const combinedAssignments = [...cleanedEditable, ...foreignPreserved];
+
+  if (!authStore.isBoard && combinedAssignments.length === 0) {
+    editModal.error = 'Mindestens eine Abteilungszuordnung muss erhalten bleiben.';
+    return;
+  }
+
+  const uniqueDivIds = new Set(combinedAssignments.map((item) => item.division_id));
+  if (uniqueDivIds.size !== combinedAssignments.length) {
+    editModal.error = 'Jede Abteilung darf pro Mitglied nur einmal zugeordnet werden.';
+    return;
+  }
+
+  editModal.submitting = true;
+  editModal.error = null;
+  actionSuccess.value = null;
+  actionError.value = null;
+
+  try {
+    const trimmedExternalId = editModal.external_id.trim();
+    const updated = await updateMember(token, target.id, {
+      display_name: trimmedName,
+      email: trimmedEmail,
+      external_id: trimmedExternalId || null,
+      divisions: combinedAssignments,
+    });
+    members.value = members.value.map((item) => (item.id === updated.id ? updated : item));
+    actionSuccess.value = `Profil und Rollen von „${updated.display_name}“ wurden aktualisiert.`;
+    editModal.submitting = false;
+    closeEditModal();
+    await loadMembersAndPending();
+  } catch (err) {
+    editModal.error =
+      err instanceof Error ? err.message : 'Speichern der Änderungen fehlgeschlagen.';
+    editModal.submitting = false;
   }
 }
 
@@ -1203,6 +1371,16 @@ onMounted(() => {
               <td class="px-4 py-3.5 text-right align-top">
                 <div class="flex flex-wrap justify-end gap-2">
                   <button
+                    v-if="canEditMember(member)"
+                    type="button"
+                    :data-testid="`member-edit-btn-${member.id}`"
+                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                    @click="openEditModal(member)"
+                  >
+                    Bearbeiten
+                  </button>
+
+                  <button
                     v-if="member.status === 'ACTIVE'"
                     type="button"
                     :data-testid="`member-invite-qr-btn-${member.id}`"
@@ -1240,6 +1418,195 @@ onMounted(() => {
       </div>
     </section>
 
+    <!-- Edit Member & Roles Modal -->
+    <div
+      v-if="editModal.open && editModal.member"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mitglied und Rollen bearbeiten"
+      data-testid="edit-member-modal"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:p-6"
+      @click.self="closeEditModal"
+    >
+      <form
+        class="my-auto w-full max-w-xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+        @submit.prevent="submitEditMember"
+      >
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">
+            Mitglied &amp; Rollen bearbeiten
+          </h2>
+          <p class="mt-1 text-sm text-slate-600">
+            Stammdaten, Abteilungen und Berechtigungsrollen für
+            <span class="font-semibold">{{ editModal.member.display_name }}</span> anpassen.
+          </p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label for="edit-member-name" class="block text-sm font-medium text-slate-700">
+              Anzeigename *
+            </label>
+            <input
+              id="edit-member-name"
+              v-model="editModal.display_name"
+              data-testid="edit-member-name"
+              type="text"
+              required
+              maxlength="200"
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="edit-member-email" class="block text-sm font-medium text-slate-700">
+              E-Mail *
+            </label>
+            <input
+              id="edit-member-email"
+              v-model="editModal.email"
+              data-testid="edit-member-email"
+              type="email"
+              required
+              maxlength="320"
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="edit-member-external-id" class="block text-sm font-medium text-slate-700">
+              Mitgliedsnummer (optional)
+            </label>
+            <input
+              id="edit-member-external-id"
+              v-model="editModal.external_id"
+              data-testid="edit-member-external-id"
+              type="text"
+              maxlength="128"
+              placeholder="z. B. M-2026-042"
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-100 pt-4">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-medium text-slate-700">Abteilungen &amp; Rollen</span>
+            <button
+              v-if="manageableDivisions.length > editModal.editableAssignments.length"
+              type="button"
+              data-testid="edit-add-assignment-row-btn"
+              class="text-xs font-semibold text-[var(--brand-primary)] hover:underline"
+              @click="addEditAssignmentRow"
+            >
+              + Weitere Abteilung
+            </button>
+          </div>
+
+          <p
+            v-if="editModal.editableAssignments.length === 0"
+            class="text-xs text-slate-500"
+          >
+            Aktuell keine Abteilung zugeordnet.
+          </p>
+
+          <div
+            v-for="(assignment, idx) in editModal.editableAssignments"
+            :key="idx"
+            class="flex flex-wrap items-center gap-3"
+          >
+            <select
+              v-model="assignment.division_id"
+              :data-testid="idx === 0 ? 'edit-member-division-select' : `edit-member-division-select-${idx}`"
+              required
+              class="min-w-44 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+              @change="handleAssignmentDivisionChange(assignment)"
+            >
+              <option value="" disabled>Abteilung wählen…</option>
+              <option
+                v-for="division in manageableDivisions"
+                :key="division.id"
+                :value="division.id"
+              >
+                {{ division.name }}
+              </option>
+            </select>
+
+            <select
+              v-model="assignment.role"
+              :data-testid="idx === 0 ? 'edit-member-role-select' : `edit-member-role-select-${idx}`"
+              class="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+            >
+              <option
+                v-for="roleOpt in roleOptionsForDivision(assignment.division_id)"
+                :key="roleOpt.value"
+                :value="roleOpt.value"
+              >
+                {{ roleOpt.label }}
+              </option>
+            </select>
+
+            <button
+              v-if="authStore.isBoard || editModal.editableAssignments.length + editModal.readonlyForeignDivisions.length > 1"
+              type="button"
+              :data-testid="`edit-remove-assignment-row-btn-${idx}`"
+              class="rounded-lg border border-slate-300 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50"
+              @click="removeEditAssignmentRow(idx)"
+            >
+              Entfernen
+            </button>
+          </div>
+
+          <div
+            v-if="editModal.readonlyForeignDivisions.length > 0"
+            data-testid="edit-readonly-foreign-divisions"
+            class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+          >
+            <p class="text-xs font-medium text-slate-600">
+              Weitere Abteilungen (schreibgeschützt, bleiben unverändert):
+            </p>
+            <div class="mt-1.5 flex flex-wrap gap-1.5">
+              <span
+                v-for="foreignDiv in editModal.readonlyForeignDivisions"
+                :key="foreignDiv.division_id"
+                class="inline-flex items-center rounded-full bg-slate-200/80 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+              >
+                {{ foreignDiv.name }} · {{ ROLE_LABELS[foreignDiv.role] }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="editModal.error"
+          role="alert"
+          data-testid="edit-member-error"
+          class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        >
+          {{ editModal.error }}
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            :disabled="editModal.submitting"
+            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            @click="closeEditModal"
+          >
+            Abbrechen
+          </button>
+          <button
+            type="submit"
+            data-testid="edit-member-submit-btn"
+            :disabled="editModal.submitting"
+            class="rounded-lg bg-[var(--brand-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+          >
+            {{ editModal.submitting ? 'Speichere…' : 'Änderungen speichern' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
     <!-- Deactivate Member Modal (Board/Admin only) -->
     <div
       v-if="deactivateModal.open && deactivateModal.member"
@@ -1247,10 +1614,10 @@ onMounted(() => {
       aria-modal="true"
       aria-label="Mitglied sperren oder Austritt erfassen"
       data-testid="deactivate-member-modal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4"
       @click.self="closeDeactivateModal"
     >
-      <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div class="my-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
         <h2 class="text-lg font-bold text-slate-900">
           Mitglied deaktivieren
         </h2>

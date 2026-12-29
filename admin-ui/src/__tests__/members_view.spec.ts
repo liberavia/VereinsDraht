@@ -537,6 +537,124 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
     ]);
   });
 
+  it('MembersView allows hierarchical role editing (division_head promotes multi-division member while preserving foreign division, hides edit on privileged accounts)', async () => {
+    seedAuth(
+      makeUser({
+        display_name: 'Karin Abteilungsleitung',
+        divisions: [
+          { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'division_head' },
+        ],
+      }),
+      'head-token',
+    );
+
+    const membersState: MemberDetail[] = [
+      makeMember({
+        id: 'mem-multi',
+        display_name: 'Max Mehrsparte',
+        email: 'multi@verein.de',
+        status: 'ACTIVE',
+        divisions: [
+          { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'member' },
+          { division_id: 'div-fussball', slug: 'fussball', name: 'Fußball', role: 'member' },
+        ],
+      }),
+      makeMember({
+        id: 'mem-head',
+        display_name: 'Peer Leitung',
+        email: 'peer@verein.de',
+        status: 'ACTIVE',
+        divisions: [
+          { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'division_head' },
+        ],
+      }),
+      makeMember({
+        id: 'mem-board',
+        display_name: 'Sabine Vorstand',
+        email: 'board@verein.de',
+        status: 'ACTIVE',
+        divisions: [
+          { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'board' },
+        ],
+      }),
+    ];
+
+    let patchPayload: unknown = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === '/api/v1/divisions') {
+        return jsonResponse([
+          makeDivision({ id: 'div-turnen', slug: 'turnen', name: 'Turnen' }),
+          makeDivision({ id: 'div-fussball', slug: 'fussball', name: 'Fußball' }),
+        ]);
+      }
+      if (url.startsWith('/api/v1/members/pending')) {
+        return jsonResponse([]);
+      }
+      if (url === '/api/v1/members/mem-multi' && method === 'PATCH') {
+        patchPayload = JSON.parse(String(init?.body));
+        const updated = makeMember({
+          ...membersState[0],
+          divisions: [
+            { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'coach' },
+            { division_id: 'div-fussball', slug: 'fussball', name: 'Fußball', role: 'member' },
+          ],
+        });
+        membersState[0] = updated;
+        return jsonResponse(updated);
+      }
+      if (url.startsWith('/api/v1/members')) {
+        return jsonResponse(membersState);
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mount(MembersView, {
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    // Edit button shown for managed member, hidden for peer division_head & board
+    expect(wrapper.find('[data-testid="member-edit-btn-mem-multi"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="member-edit-btn-mem-head"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="member-edit-btn-mem-board"]').exists()).toBe(false);
+
+    // Open edit modal for multi-division member
+    await wrapper.find('[data-testid="member-edit-btn-mem-multi"]').trigger('click');
+    expect(wrapper.find('[data-testid="edit-member-modal"]').exists()).toBe(true);
+
+    // Foreign division displayed read-only; editable role dropdown offers member & coach only
+    expect(wrapper.find('[data-testid="edit-readonly-foreign-divisions"]').text()).toContain(
+      'Fußball · Mitglied',
+    );
+    const editRoleOptions = wrapper
+      .find('[data-testid="edit-member-role-select"]')
+      .findAll('option');
+    expect(editRoleOptions.map((opt) => (opt.element as HTMLOptionElement).value)).toEqual([
+      'member',
+      'coach',
+    ]);
+
+    // Promote Turnen role to coach and submit
+    await wrapper.find('[data-testid="edit-member-role-select"]').setValue('coach');
+    await wrapper.find('[data-testid="edit-member-modal"] form').trigger('submit');
+    await flushPromises();
+
+    expect(patchPayload).toEqual({
+      display_name: 'Max Mehrsparte',
+      email: 'multi@verein.de',
+      external_id: null,
+      divisions: [
+        { division_id: 'div-turnen', role: 'coach' },
+        { division_id: 'div-fussball', role: 'member' },
+      ],
+    });
+    expect(wrapper.find('[data-testid="edit-member-modal"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Turnen · Trainer');
+  });
+
   it('CsvImportModal enforces Dry-Run first, renders errors/counts, then commits and emits imported', async () => {
     seedAuth(
       makeUser({

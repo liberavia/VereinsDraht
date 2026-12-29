@@ -1266,6 +1266,91 @@ async def test_division_head_rbac_scope_and_anti_escalation_unit() -> None:
         assert board_create_head.status_code == 201
         assert board_create_head.json()["divisions"][0]["role"] == "division_head"
 
+        # 8. Coach CANNOT modify another coach in the same division
+        other_coach = _make_member(
+            display_name="Zweiter Trainer",
+            email="coach2.bball@verein.localhost",
+            divisions=[(div_bball, DivisionRole.COACH)],
+        )
+        session.members[other_coach.id] = other_coach
+        assert (
+            await client.patch(
+                f"/api/v1/members/{other_coach.id}",
+                headers={"Authorization": f"Bearer {coach_tok}"},
+                json={"display_name": "Coach Hijack Coach"},
+            )
+        ).status_code == 403
+
+        # 9. Multi-division member: DIVISION_HEAD may promote own division if foreign preserved
+        multi_member = _make_member(
+            display_name="Max Mehrsparte",
+            email="multi@verein.localhost",
+            divisions=[
+                (div_bball, DivisionRole.MEMBER),
+                (div_turnen, DivisionRole.MEMBER),
+            ],
+        )
+        multi_member.matrix_user_id = "@vd_multi:verein.localhost"
+        session.members[multi_member.id] = multi_member
+
+        # Dropping or modifying foreign division is rejected with 403
+        assert (
+            await client.patch(
+                f"/api/v1/members/{multi_member.id}",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={"divisions": [{"division_id": str(div_bball.id), "role": "coach"}]},
+            )
+        ).status_code == 403
+        assert (
+            await client.patch(
+                f"/api/v1/members/{multi_member.id}",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={
+                    "divisions": [
+                        {"division_id": str(div_bball.id), "role": "coach"},
+                        {"division_id": str(div_turnen.id), "role": "coach"},
+                    ]
+                },
+            )
+        ).status_code == 403
+
+    # Preserving foreign division succeeds and triggers graceful Matrix sync hook
+    sync_hook = _RecordingReactivateHook()
+    async with _build_client(session, reactivate_hook=sync_hook) as client:
+        promote_multi = await client.patch(
+            f"/api/v1/members/{multi_member.id}",
+            headers={"Authorization": f"Bearer {head_tok}"},
+            json={
+                "divisions": [
+                    {"division_id": str(div_bball.id), "role": "coach"},
+                    {"division_id": str(div_turnen.id), "role": "member"},
+                ]
+            },
+        )
+        assert promote_multi.status_code == 200
+        roles_after = {d["slug"]: d["role"] for d in promote_multi.json()["divisions"]}
+        assert roles_after == {"basketball": "coach", "turnen": "member"}
+        assert sync_hook.called_member_ids == [multi_member.id]
+
+    # Matrix error during PATCH sync degrades gracefully without failing DB update
+    failing_sync = _RecordingReactivateHook(
+        raise_exc=MatrixClientError(status_code=503, message="Matrix temporarily down")
+    )
+    async with _build_client(session, reactivate_hook=failing_sync) as client:
+        demote_multi = await client.patch(
+            f"/api/v1/members/{multi_member.id}",
+            headers={"Authorization": f"Bearer {head_tok}"},
+            json={
+                "divisions": [
+                    {"division_id": str(div_bball.id), "role": "member"},
+                    {"division_id": str(div_turnen.id), "role": "member"},
+                ]
+            },
+        )
+        assert demote_multi.status_code == 200
+        roles_demoted = {d["slug"]: d["role"] for d in demote_multi.json()["divisions"]}
+        assert roles_demoted == {"basketball": "member", "turnen": "member"}
+
 
 async def test_live_postgres_members_divisions_crud_invite_deactivate() -> None:
     """Live PostgreSQL integration test for CRUD, coach RBAC, invite QR, deactivate & audit."""
