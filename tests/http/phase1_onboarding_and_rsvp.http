@@ -1,0 +1,286 @@
+### VereinsDraht Phase-1 REST Client Suite (Onboarding, Matrix Activation, Training & RSVP, Offboarding, Audit)
+### Start backend + seed first:
+###   backend/.venv/bin/python scripts/seed.py --reset
+
+@baseUrl = http://localhost:8000
+@adminToken = replace-with-admin-bearer-token
+@memberToken = replace-with-member-bearer-token
+@magicLinkToken = replace-with-admin-magic-link-token
+@joinCode = replace-with-basketball-join-code
+@personalInviteToken = replace-with-personal-invite-token
+@otpCode = 123456
+@divisionId = replace-with-division-uuid
+@facilityId = replace-with-facility-uuid
+@memberId = replace-with-member-uuid
+@pendingMemberId = replace-with-pending-member-uuid
+@sessionId = replace-with-training-session-uuid
+
+################################################################################
+### 1. Discovery & Health
+################################################################################
+
+### Public Club Discovery (/.well-known/vereinsdraht.json)
+GET {{baseUrl}}/.well-known/vereinsdraht.json
+Accept: application/json
+
+### Health & Database Readiness
+GET {{baseUrl}}/healthz
+Accept: application/json
+
+################################################################################
+### 2. Authentication (Magic-Link & Session Check)
+################################################################################
+
+### Request Admin Magic-Link (email sent via SMTP/Mailpit)
+POST {{baseUrl}}/api/v1/auth/magic-link
+Content-Type: application/json
+
+{
+  "email": "admin@tsv-musterstadt.de"
+}
+
+### Verify Admin Magic-Link Token -> returns Bearer access_token
+POST {{baseUrl}}/api/v1/auth/magic-link/verify
+Content-Type: application/json
+
+{
+  "token": "{{magicLinkToken}}"
+}
+
+### Get Authenticated Profile (/auth/me)
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+################################################################################
+### 3. Divisions, Facilities & Training Series CRUD + Session Generation
+################################################################################
+
+### List Divisions
+GET {{baseUrl}}/api/v1/divisions
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create Division
+POST {{baseUrl}}/api/v1/divisions
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "slug": "volleyball",
+  "name": "Volleyball"
+}
+
+### List Facilities
+GET {{baseUrl}}/api/v1/facilities
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create Facility
+POST {{baseUrl}}/api/v1/facilities
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Dreifeldhalle West",
+  "address": "Sportpark 1, 12345 Musterstadt",
+  "hall_section": "Feld B",
+  "geo_lat": 48.138,
+  "geo_lng": 11.585,
+  "maps_url": "https://maps.example.org/dreifeldhalle-west",
+  "notes": "Zugang über Westeingang"
+}
+
+### List Training Series for Division
+GET {{baseUrl}}/api/v1/trainings/series?division_id={{divisionId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create Recurring Training Series
+POST {{baseUrl}}/api/v1/trainings/series
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "division_id": "{{divisionId}}",
+  "facility_id": "{{facilityId}}",
+  "title": "Basketball Techniktraining",
+  "weekday": 4,
+  "start_time": "19:00:00",
+  "end_time": "20:30:00",
+  "lead_time_hours": 24,
+  "active": true
+}
+
+### Generate Upcoming Training Sessions (14-Day Horizon)
+POST {{baseUrl}}/api/v1/trainings/series/generate
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "horizon_days": 14,
+  "division_id": "{{divisionId}}"
+}
+
+################################################################################
+### 4. Onboarding Paths A, B, C
+################################################################################
+
+### Path A (1/2): Direct Member Create
+POST {{baseUrl}}/api/v1/members
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "display_name": "Erika Direkt",
+  "email": "erika.direkt@tsv-musterstadt.de",
+  "external_id": "EXT-101",
+  "status": "ACTIVE",
+  "divisions": [
+    {
+      "division_id": "{{divisionId}}",
+      "role": "member"
+    }
+  ]
+}
+
+### Path A (2/2): Issue Personal Onboarding Invite
+POST {{baseUrl}}/api/v1/members/{{memberId}}/invite
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "send_email": false
+}
+
+### Path B (1/5): Create Reusable Division Self-Join QR
+POST {{baseUrl}}/api/v1/divisions/{{divisionId}}/join-qr
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "ttl_hours": 72,
+  "label": "Probetraining Basketball"
+}
+
+### Path B (2/5): Self-Join Request 6-Digit Email OTP
+POST {{baseUrl}}/api/v1/join/request-otp
+Content-Type: application/json
+
+{
+  "join_code": "{{joinCode}}",
+  "email": "jonas.probe@tsv-musterstadt.de",
+  "display_name": "Jonas Probe"
+}
+
+### Path B (3/5): Self-Join Verify OTP -> creates PENDING_APPROVAL member
+POST {{baseUrl}}/api/v1/join/verify-otp
+Content-Type: application/json
+
+{
+  "join_code": "{{joinCode}}",
+  "email": "jonas.probe@tsv-musterstadt.de",
+  "otp": "{{otpCode}}",
+  "display_name": "Jonas Probe"
+}
+
+### Path B (4/5): List Pending Members for Coach/Board Approval
+GET {{baseUrl}}/api/v1/members/pending?division_id={{divisionId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Path B (5/5): Approve Pending Member -> sets ACTIVE & issues personal invite
+POST {{baseUrl}}/api/v1/members/{{pendingMemberId}}/approve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "send_email": false
+}
+
+### Path C (1/2): Bulk CSV Member Import (Dry-Run Preview)
+POST {{baseUrl}}/api/v1/members/import-csv?dry_run=true
+Authorization: Bearer {{adminToken}}
+Content-Type: text/csv; charset=utf-8
+
+display_name;email;divisions;role;external_id
+Carla Import;carla.import@tsv-musterstadt.de;basketball;member;CSV-001
+Timo Import;timo.import@tsv-musterstadt.de;turnen;coach;CSV-002
+
+### Path C (2/2): Bulk CSV Member Import (Commit)
+POST {{baseUrl}}/api/v1/members/import-csv?dry_run=false
+Authorization: Bearer {{adminToken}}
+Content-Type: text/csv; charset=utf-8
+
+display_name;email;divisions;role;external_id
+Carla Import;carla.import@tsv-musterstadt.de;basketball;member;CSV-001
+Timo Import;timo.import@tsv-musterstadt.de;turnen;coach;CSV-002
+
+################################################################################
+### 5. Matrix Activation (Personal Invite -> Matrix User + Rooms + Bearer Session)
+################################################################################
+
+### Activate Personal Invite Token
+POST {{baseUrl}}/api/v1/onboarding/activate
+Content-Type: application/json
+
+{
+  "token": "{{personalInviteToken}}"
+}
+
+################################################################################
+### 6. Training Sessions & Live RSVP
+################################################################################
+
+### List Upcoming Training Sessions
+GET {{baseUrl}}/api/v1/trainings/sessions?division_id={{divisionId}}
+Authorization: Bearer {{memberToken}}
+Accept: application/json
+
+### Submit Member RSVP (YES)
+POST {{baseUrl}}/api/v1/trainings/sessions/{{sessionId}}/rsvp
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "status": "YES",
+  "note": "Bin pünktlich da"
+}
+
+### Get Live Session RSVP Summary & Attendee List
+GET {{baseUrl}}/api/v1/trainings/sessions/{{sessionId}}/rsvps
+Authorization: Bearer {{memberToken}}
+Accept: application/json
+
+################################################################################
+### 7. Offboarding (Immediate Token Revocation + Matrix Room Kick)
+################################################################################
+
+### Deactivate / Suspend Member
+POST {{baseUrl}}/api/v1/members/{{memberId}}/deactivate
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "SUSPENDED",
+  "reason": "Mitgliedschaft vorübergehend pausiert"
+}
+
+################################################################################
+### 8. Tamper-Evident Audit Log (Query, Verify Hash-Chain, CSV Export)
+################################################################################
+
+### List Audit Logs
+GET {{baseUrl}}/api/v1/audit-logs?limit=50&offset=0
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Verify Hash-Chain Integrity
+GET {{baseUrl}}/api/v1/audit-logs/verify
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Export Audit Logs as CSV
+GET {{baseUrl}}/api/v1/audit-logs/export?format=csv
+Authorization: Bearer {{adminToken}}
+Accept: text/csv
