@@ -9,6 +9,7 @@ import {
   fetchDivisions,
   fetchMembers,
   fetchPendingMembers,
+  reactivateMember,
   rejectPendingMember,
   type Division,
   type DivisionRole,
@@ -108,6 +109,21 @@ const deactivateModal = reactive<{
   open: false,
   member: null,
   status: 'SUSPENDED',
+  reason: '',
+  submitting: false,
+  error: null,
+});
+
+// Reactivation dialog state (Board/Admin only)
+const reactivateModal = reactive<{
+  open: boolean;
+  member: MemberDetail | null;
+  reason: string;
+  submitting: boolean;
+  error: string | null;
+}>({
+  open: false,
+  member: null,
   reason: '',
   submitting: false,
   error: null,
@@ -529,6 +545,65 @@ async function confirmDeactivate(): Promise<void> {
     deactivateModal.error =
       err instanceof Error ? err.message : 'Deaktivierung fehlgeschlagen.';
     deactivateModal.submitting = false;
+  }
+}
+
+function openReactivateModal(member: MemberDetail): void {
+  reactivateModal.member = member;
+  reactivateModal.reason = '';
+  reactivateModal.error = null;
+  reactivateModal.open = true;
+}
+
+function closeReactivateModal(): void {
+  if (reactivateModal.submitting) {
+    return;
+  }
+  reactivateModal.open = false;
+  reactivateModal.member = null;
+  reactivateModal.reason = '';
+  reactivateModal.error = null;
+}
+
+async function confirmReactivate(): Promise<void> {
+  const token = authStore.accessToken;
+  const target = reactivateModal.member;
+  if (!token || !target) {
+    reactivateModal.error = 'Keine aktive Sitzung gefunden.';
+    return;
+  }
+
+  reactivateModal.submitting = true;
+  reactivateModal.error = null;
+  actionSuccess.value = null;
+  actionError.value = null;
+
+  try {
+    const trimmedReason = reactivateModal.reason.trim();
+    const response = await reactivateMember(token, target.id, {
+      reason: trimmedReason || null,
+    });
+    members.value = members.value.map((item) =>
+      item.id === response.member.id ? response.member : item,
+    );
+    const baseText =
+      target.status === 'SUSPENDED'
+        ? `Sperre für „${response.member.display_name}“ wurde aufgehoben.`
+        : `Mitglied „${response.member.display_name}“ wurde reaktiviert.`;
+    let matrixNote = '';
+    if (response.matrix_synced) {
+      matrixNote = ' Matrix-Räume wurden wiederhergestellt.';
+    } else if (response.matrix_sync_warning) {
+      matrixNote = ` Hinweis zur Matrix-Synchronisierung: ${response.matrix_sync_warning}`;
+    }
+    actionSuccess.value = `${baseText}${matrixNote}`;
+    reactivateModal.submitting = false;
+    closeReactivateModal();
+    await loadMembersAndPending();
+  } catch (err) {
+    reactivateModal.error =
+      err instanceof Error ? err.message : 'Reaktivierung fehlgeschlagen.';
+    reactivateModal.submitting = false;
   }
 }
 
@@ -1103,6 +1178,16 @@ onMounted(() => {
                   >
                     Sperren / Austritt
                   </button>
+
+                  <button
+                    v-if="authStore.isBoard && (member.status === 'SUSPENDED' || member.status === 'LEFT')"
+                    type="button"
+                    :data-testid="`member-reactivate-btn-${member.id}`"
+                    class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+                    @click="openReactivateModal(member)"
+                  >
+                    {{ member.status === 'SUSPENDED' ? 'Sperre aufheben' : 'Reaktivieren' }}
+                  </button>
                 </div>
               </td>
             </tr>
@@ -1187,6 +1272,78 @@ onMounted(() => {
             @click="confirmDeactivate"
           >
             {{ deactivateModal.submitting ? 'Speichere…' : 'Status setzen & widerrufen' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reactivate Member Modal (Board/Admin only) -->
+    <div
+      v-if="reactivateModal.open && reactivateModal.member"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mitglied reaktivieren"
+      data-testid="reactivate-member-modal"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4"
+      @click.self="closeReactivateModal"
+    >
+      <div class="my-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <h2 class="text-lg font-bold text-slate-900">
+          {{ reactivateModal.member.status === 'SUSPENDED' ? 'Sperre aufheben' : 'Mitglied reaktivieren' }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-600">
+          <span class="font-semibold">{{ reactivateModal.member.display_name }}</span> wird wieder auf <span class="font-medium">Aktiv</span> gesetzt. Falls ein Matrix-Konto verknüpft ist, werden die Abteilungsräume automatisch wiederhergestellt.
+        </p>
+
+        <div class="mt-4 space-y-4">
+          <div>
+            <label for="reactivate-reason" class="block text-sm font-medium text-slate-700">
+              Grund (optional, wird protokolliert)
+            </label>
+            <input
+              id="reactivate-reason"
+              v-model="reactivateModal.reason"
+              data-testid="reactivate-reason-input"
+              type="text"
+              maxlength="500"
+              placeholder="z. B. Beitrag beglichen / Wiedereintritt"
+              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div
+            v-if="reactivateModal.error"
+            role="alert"
+            data-testid="reactivate-member-error"
+            class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+          >
+            {{ reactivateModal.error }}
+          </div>
+        </div>
+
+        <div class="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            :disabled="reactivateModal.submitting"
+            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            @click="closeReactivateModal"
+          >
+            Abbrechen
+          </button>
+          <button
+            type="button"
+            data-testid="reactivate-confirm-btn"
+            :disabled="reactivateModal.submitting"
+            class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+            @click="confirmReactivate"
+          >
+            {{
+              reactivateModal.submitting
+                ? 'Reaktiviere…'
+                : reactivateModal.member.status === 'SUSPENDED'
+                  ? 'Sperre aufheben'
+                  : 'Reaktivieren'
+            }}
           </button>
         </div>
       </div>

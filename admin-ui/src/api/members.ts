@@ -103,6 +103,16 @@ export interface MemberDeactivateResponse {
   revoked_tokens_count: number;
 }
 
+export interface MemberReactivatePayload {
+  reason?: string | null;
+}
+
+export interface MemberReactivateResponse {
+  member: MemberDetail;
+  matrix_synced: boolean;
+  matrix_sync_warning: string | null;
+}
+
 export interface MemberApprovePayload {
   send_email?: boolean;
 }
@@ -268,6 +278,24 @@ export function deactivateMember(
 ): Promise<MemberDeactivateResponse> {
   return apiFetch<MemberDeactivateResponse>(
     `/api/v1/members/${encodeURIComponent(memberId)}/deactivate`,
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+/**
+ * Reactivate a suspended or offboarded member and re-sync Matrix rooms (Board/Admin only).
+ */
+export function reactivateMember(
+  token: string,
+  memberId: string,
+  payload: MemberReactivatePayload = {},
+): Promise<MemberReactivateResponse> {
+  return apiFetch<MemberReactivateResponse>(
+    `/api/v1/members/${encodeURIComponent(memberId)}/reactivate`,
     {
       method: 'POST',
       token,
