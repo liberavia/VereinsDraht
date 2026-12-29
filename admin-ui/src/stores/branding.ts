@@ -13,6 +13,38 @@ export const DEFAULT_BRANDING: ClubBranding = {
   enabled_modules: [],
 };
 
+const rawBaseUrl = import.meta.env.BASE_URL || '/';
+const normalizedBaseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`;
+
+export const DEFAULT_FAVICON_URL = `${normalizedBaseUrl}favicon.svg`;
+
+/**
+ * Validates that a favicon URL uses http:, https:, or a safe root-relative path.
+ */
+export function isSafeFaviconUrl(url: string | null | undefined): boolean {
+  if (!url) {
+    return false;
+  }
+  const trimmed = url.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return false;
+  }
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//') && !trimmed.startsWith('/\\');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isSvgUrl(url: string): boolean {
+  const pathOnly = url.split(/[?#]/, 1)[0] ?? '';
+  return pathOnly.toLowerCase().endsWith('.svg');
+}
+
 function applyBrandingToDocument(branding: ClubBranding): void {
   if (typeof document === 'undefined') {
     return;
@@ -20,6 +52,29 @@ function applyBrandingToDocument(branding: ClubBranding): void {
   document.documentElement.style.setProperty('--brand-primary', branding.primary_color);
   document.documentElement.style.setProperty('--brand-secondary', branding.secondary_color);
   document.title = `${branding.club_name} – Admin`;
+
+  if (!document.head) {
+    return;
+  }
+  let iconLink = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!iconLink) {
+    iconLink = document.createElement('link');
+    iconLink.rel = 'icon';
+    document.head.appendChild(iconLink);
+  }
+
+  if (isSafeFaviconUrl(branding.logo_url)) {
+    const safeUrl = branding.logo_url!.trim();
+    iconLink.href = safeUrl;
+    if (isSvgUrl(safeUrl)) {
+      iconLink.type = 'image/svg+xml';
+    } else {
+      iconLink.removeAttribute('type');
+    }
+  } else {
+    iconLink.href = DEFAULT_FAVICON_URL;
+    iconLink.type = 'image/svg+xml';
+  }
 }
 
 function normalizeBranding(payload: Partial<ClubBranding>): ClubBranding {
