@@ -23,14 +23,16 @@ from app.api.v1.divisions import router as divisions_router
 from app.api.v1.members import router as members_router
 from app.core.config import Settings, get_settings
 from app.db.session import check_db_connection, create_engine_from_url, get_db_session
+from app.matrix.client import MatrixClientError
 from app.models.audit_log import AuditLog
 from app.models.auth_token import AuthToken, TokenType
 from app.models.division import Division, DivisionRole
 from app.models.member import Member, MemberDivision, MemberStatus
 from app.security.audit import verify_audit_chain, verify_audit_entries
+from app.security.rbac import AuthenticatedMember
 from app.security.tokens import generate_raw_token, hash_token
 from app.services.mailer import get_mailer
-from app.services.onboarding import INVITE_QR_TTL, get_offboard_hook
+from app.services.onboarding import INVITE_QR_TTL, get_offboard_hook, get_reactivate_hook
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_INI_PATH = BACKEND_DIR / "alembic.ini"
@@ -60,6 +62,26 @@ class _RecordingOffboardHook:
 
     async def __call__(self, member: Member) -> None:
         self.called_member_ids.append(member.id)
+
+
+class _RecordingReactivateHook:
+    """In-memory reactivate hook double recording reactivated member IDs or raising errors."""
+
+    def __init__(
+        self,
+        *,
+        sync_result: bool = True,
+        raise_exc: Exception | None = None,
+    ) -> None:
+        self.called_member_ids: list[uuid.UUID] = []
+        self.sync_result = sync_result
+        self.raise_exc = raise_exc
+
+    async def __call__(self, member: Member) -> bool:
+        self.called_member_ids.append(member.id)
+        if self.raise_exc is not None:
+            raise self.raise_exc
+        return self.sync_result and bool(member.matrix_user_id)
 
 
 def _create_test_app() -> FastAPI:
@@ -356,6 +378,7 @@ def _build_client(
     *,
     mailer: _RecordingMailer | None = None,
     offboard_hook: _RecordingOffboardHook | None = None,
+    reactivate_hook: _RecordingReactivateHook | None = None,
     settings: Settings | None = None,
 ) -> httpx.AsyncClient:
     test_app = _create_test_app()
@@ -364,6 +387,8 @@ def _build_client(
         test_app.dependency_overrides[get_mailer] = lambda: mailer
     if offboard_hook is not None:
         test_app.dependency_overrides[get_offboard_hook] = lambda: offboard_hook
+    if reactivate_hook is not None:
+        test_app.dependency_overrides[get_reactivate_hook] = lambda: reactivate_hook
     if settings is not None:
         test_app.dependency_overrides[get_settings] = lambda: settings
     transport = httpx.ASGITransport(app=test_app)
@@ -859,6 +884,225 @@ async def test_invite_qr_and_deactivation_with_offboard_hook_unit() -> None:
         "reason": "Austritt zum Quartalsende",
         "revoked_tokens_count": 3,
     }
+    assert verify_audit_entries(session.audit_logs).valid is True
+
+
+async def test_reactivate_member_rbac_status_guards_audit_and_matrix_degradation_unit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify SUSPENDED/LEFT reactivation, 403/404/409 guards, Matrix sync degradation & audit."""
+    div = _make_division("handball", "Handball")
+
+    board = _make_member(
+        display_name="Vorstand",
+        email="board@verein.localhost",
+        divisions=[(div, DivisionRole.BOARD)],
+    )
+    admin = _make_member(
+        display_name="Sys Admin",
+        email="admin@verein.localhost",
+        is_system_admin=True,
+    )
+    coach = _make_member(
+        display_name="Coach",
+        email="coach@verein.localhost",
+        divisions=[(div, DivisionRole.COACH)],
+    )
+    plain = _make_member(
+        display_name="Mitglied",
+        email="plain@verein.localhost",
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    suspended_member = _make_member(
+        display_name="Stefan Gesperrt",
+        email="stefan@verein.localhost",
+        status=MemberStatus.SUSPENDED,
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    suspended_member.matrix_user_id = "@vd_stefan:verein.localhost"
+
+    left_member = _make_member(
+        display_name="Lena Ausgetreten",
+        email="lena@verein.localhost",
+        status=MemberStatus.LEFT,
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    pending_member = _make_member(
+        display_name="Paula Wartend",
+        email="paula@verein.localhost",
+        status=MemberStatus.PENDING_APPROVAL,
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    active_member = _make_member(
+        display_name="Anna Aktiv",
+        email="anna@verein.localhost",
+        status=MemberStatus.ACTIVE,
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+
+    board_tok, board_rec = _make_session_token(board)
+    admin_tok, admin_rec = _make_session_token(admin)
+    coach_tok, coach_rec = _make_session_token(coach)
+    plain_tok, plain_rec = _make_session_token(plain)
+
+    session = _InMemoryCrudSession(
+        divisions=[div],
+        members=[
+            board,
+            admin,
+            coach,
+            plain,
+            suspended_member,
+            left_member,
+            pending_member,
+            active_member,
+        ],
+        tokens=[board_rec, admin_rec, coach_rec, plain_rec],
+    )
+    reactivate_hook = _RecordingReactivateHook()
+
+    async with _build_client(session, reactivate_hook=reactivate_hook) as client:
+        # Coach and regular member get 403
+        assert (
+            await client.post(
+                f"/api/v1/members/{suspended_member.id}/reactivate",
+                headers={"Authorization": f"Bearer {coach_tok}"},
+                json={"reason": "Coach darf nicht"},
+            )
+        ).status_code == 403
+        assert (
+            await client.post(
+                f"/api/v1/members/{suspended_member.id}/reactivate",
+                headers={"Authorization": f"Bearer {plain_tok}"},
+                json={"reason": "Mitglied darf nicht"},
+            )
+        ).status_code == 403
+
+        # Missing member returns 404
+        assert (
+            await client.post(
+                f"/api/v1/members/{uuid.uuid4()}/reactivate",
+                headers={"Authorization": f"Bearer {board_tok}"},
+            )
+        ).status_code == 404
+
+        # PENDING_APPROVAL and ACTIVE are rejected with 409 (never bypass approval gate)
+        assert (
+            await client.post(
+                f"/api/v1/members/{pending_member.id}/reactivate",
+                headers={"Authorization": f"Bearer {board_tok}"},
+            )
+        ).status_code == 409
+        assert (
+            await client.post(
+                f"/api/v1/members/{active_member.id}/reactivate",
+                headers={"Authorization": f"Bearer {board_tok}"},
+            )
+        ).status_code == 409
+
+        # Board reactivates SUSPENDED member with Matrix user linked
+        react_suspended = await client.post(
+            f"/api/v1/members/{suspended_member.id}/reactivate",
+            headers={"Authorization": f"Bearer {board_tok}"},
+            json={"reason": "  Beitrag beglichen  "},
+        )
+        assert react_suspended.status_code == 200
+        suspended_data = react_suspended.json()
+        assert suspended_data["member"]["status"] == "ACTIVE"
+        assert suspended_data["matrix_synced"] is True
+        assert suspended_data["matrix_sync_warning"] is None
+
+        # System admin reactivates LEFT member without Matrix user linked
+        react_left = await client.post(
+            f"/api/v1/members/{left_member.id}/reactivate",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={"reason": "   "},
+        )
+        assert react_left.status_code == 200
+        left_data = react_left.json()
+        assert left_data["member"]["status"] == "ACTIVE"
+        assert left_data["matrix_synced"] is False
+        assert left_data["matrix_sync_warning"] is None
+
+        assert reactivate_hook.called_member_ids == [suspended_member.id, left_member.id]
+
+    # Matrix failure inside reactivate_hook degrades gracefully without losing DB transition
+    suspended_again = _make_member(
+        display_name="Gesperrt Matrix Down",
+        email="down@verein.localhost",
+        status=MemberStatus.SUSPENDED,
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    suspended_again.matrix_user_id = "@vd_down:verein.localhost"
+    session.members[suspended_again.id] = suspended_again
+
+    failing_hook = _RecordingReactivateHook(
+        raise_exc=MatrixClientError(status_code=503, message="Homeserver unavailable")
+    )
+    async with _build_client(session, reactivate_hook=failing_hook) as client:
+        degraded = await client.post(
+            f"/api/v1/members/{suspended_again.id}/reactivate",
+            headers={"Authorization": f"Bearer {board_tok}"},
+            json={"reason": "Sperre aufgehoben trotz Matrix-Ausfall"},
+        )
+        assert degraded.status_code == 200
+        degraded_data = degraded.json()
+        assert degraded_data["member"]["status"] == "ACTIVE"
+        assert degraded_data["matrix_synced"] is False
+        assert degraded_data["matrix_sync_warning"] is not None
+        assert "Homeserver unavailable" in degraded_data["matrix_sync_warning"]
+        assert session.members[suspended_again.id].status == MemberStatus.ACTIVE
+
+    # Verify get_reactivate_hook skips Matrix calls when matrix_user_id is None and syncs otherwise
+    sync_calls: list[uuid.UUID] = []
+
+    async def _fake_sync_member_rooms(
+        _client: Any,
+        _session: AsyncSession,
+        member: Member,
+        **_kwargs: Any,
+    ) -> None:
+        sync_calls.append(member.id)
+
+    monkeypatch.setattr("app.services.onboarding.sync_member_rooms", _fake_sync_member_rooms)
+    hook = get_reactivate_hook(
+        current=AuthenticatedMember(
+            member=board,
+            session_token=board_rec,
+            division_roles={div.id: DivisionRole.BOARD},
+            division_slug_roles={div.slug: DivisionRole.BOARD},
+        ),
+        session=session,  # type: ignore[arg-type]
+        matrix_client=SimpleNamespace(),  # type: ignore[arg-type]
+        settings=Settings(club_name="TSV Test"),
+    )
+    assert await hook(left_member) is False
+    assert await hook(suspended_member) is True
+    assert sync_calls == [suspended_member.id]
+
+    assert [entry.action for entry in session.audit_logs] == [
+        "member.reactivated",
+        "member.reactivated",
+        "member.reactivated",
+    ]
+    assert session.audit_logs[0].metadata_diff == {
+        "before_status": "SUSPENDED",
+        "after_status": "ACTIVE",
+        "reason": "Beitrag beglichen",
+        "matrix_synced": True,
+        "matrix_sync_warning": None,
+    }
+    assert session.audit_logs[1].metadata_diff == {
+        "before_status": "LEFT",
+        "after_status": "ACTIVE",
+        "reason": None,
+        "matrix_synced": False,
+        "matrix_sync_warning": None,
+    }
+    assert session.audit_logs[2].metadata_diff["before_status"] == "SUSPENDED"
+    assert session.audit_logs[2].metadata_diff["after_status"] == "ACTIVE"
+    assert session.audit_logs[2].metadata_diff["matrix_synced"] is False
+    assert "Homeserver unavailable" in session.audit_logs[2].metadata_diff["matrix_sync_warning"]
     assert verify_audit_entries(session.audit_logs).valid is True
 
 

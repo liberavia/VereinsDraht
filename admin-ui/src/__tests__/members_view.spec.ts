@@ -10,6 +10,7 @@ import type {
   MemberDeactivateResponse,
   MemberDetail,
   MemberInviteResponse,
+  MemberReactivateResponse,
 } from '../api/members';
 import CsvImportModal from '../components/CsvImportModal.vue';
 import QrPosterModal from '../components/QrPosterModal.vue';
@@ -160,6 +161,8 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
     let createdPayload: unknown = null;
     let rejectPayload: unknown = null;
     let deactivatePayload: unknown = null;
+    let reactivateSuspendedPayload: unknown = null;
+    let reactivateLeftPayload: unknown = null;
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -247,6 +250,30 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
         const response: MemberDeactivateResponse = {
           member: target,
           revoked_tokens_count: 3,
+        };
+        return jsonResponse(response);
+      }
+
+      if (url === '/api/v1/members/mem-suspended/reactivate' && method === 'POST') {
+        reactivateSuspendedPayload = JSON.parse(String(init?.body));
+        const target = membersStore.find((m) => m.id === 'mem-suspended')!;
+        target.status = 'ACTIVE';
+        const response: MemberReactivateResponse = {
+          member: target,
+          matrix_synced: true,
+          matrix_sync_warning: null,
+        };
+        return jsonResponse(response);
+      }
+
+      if (url === '/api/v1/members/mem-left/reactivate' && method === 'POST') {
+        reactivateLeftPayload = JSON.parse(String(init?.body));
+        const target = membersStore.find((m) => m.id === 'mem-left')!;
+        target.status = 'ACTIVE';
+        const response: MemberReactivateResponse = {
+          member: target,
+          matrix_synced: false,
+          matrix_sync_warning: 'Matrix room sync failed: Homeserver timeout',
         };
         return jsonResponse(response);
       }
@@ -355,9 +382,39 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
     expect(wrapper.find('[data-testid="member-status-badge-mem-active"]').text()).toBe(
       'Gesperrt',
     );
+
+    // Reactivate SUSPENDED member ("Sperre aufheben") -> Matrix synced note
+    const reactivateSuspendedBtn = wrapper.find('[data-testid="member-reactivate-btn-mem-suspended"]');
+    expect(reactivateSuspendedBtn.exists()).toBe(true);
+    expect(reactivateSuspendedBtn.text()).toBe('Sperre aufheben');
+    expect(wrapper.find('[data-testid="member-reactivate-btn-mem-left"]').text()).toBe('Reaktivieren');
+
+    await reactivateSuspendedBtn.trigger('click');
+    expect(wrapper.find('[data-testid="reactivate-member-modal"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="reactivate-reason-input"]').setValue('Beitrag gezahlt');
+    await wrapper.find('[data-testid="reactivate-confirm-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(reactivateSuspendedPayload).toEqual({ reason: 'Beitrag gezahlt' });
+    expect(wrapper.find('[data-testid="reactivate-member-modal"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="member-status-badge-mem-suspended"]').text()).toBe('Aktiv');
+    expect(wrapper.find('[data-testid="members-action-success"]').text()).toContain(
+      'Matrix-Räume wurden wiederhergestellt',
+    );
+
+    // Reactivate LEFT member ("Reaktivieren") -> Matrix sync warning shown in banner
+    await wrapper.find('[data-testid="member-reactivate-btn-mem-left"]').trigger('click');
+    await wrapper.find('[data-testid="reactivate-confirm-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(reactivateLeftPayload).toEqual({ reason: null });
+    expect(wrapper.find('[data-testid="member-status-badge-mem-left"]').text()).toBe('Aktiv');
+    expect(wrapper.find('[data-testid="members-action-success"]').text()).toContain(
+      'Homeserver timeout',
+    );
   });
 
-  it('MembersView enforces coach RBAC (hides CSV import & deactivate buttons and scopes direct create options)', async () => {
+  it('MembersView enforces coach RBAC (hides CSV import, deactivate & reactivate buttons and scopes direct create options)', async () => {
     seedAuth(
       makeUser({
         display_name: 'Trainer Tom',
@@ -378,7 +435,10 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
         return jsonResponse([]);
       }
       if (url.startsWith('/api/v1/members')) {
-        return jsonResponse([makeMember({ id: 'mem-1', status: 'ACTIVE' })]);
+        return jsonResponse([
+          makeMember({ id: 'mem-1', status: 'ACTIVE' }),
+          makeMember({ id: 'mem-2', display_name: 'Gesperrt', email: 'g@verein.de', status: 'SUSPENDED' }),
+        ]);
       }
       throw new Error(`Unexpected fetch: ${url}`);
     });
@@ -389,9 +449,10 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
     });
     await flushPromises();
 
-    // Coach cannot see CSV import or deactivate button
+    // Coach cannot see CSV import, deactivate, or reactivate buttons
     expect(wrapper.find('[data-testid="open-csv-import-btn"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="member-deactivate-btn-mem-1"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="member-reactivate-btn-mem-2"]').exists()).toBe(false);
 
     // Coach create form only offers coached division and 'member' role
     await wrapper.find('[data-testid="open-create-member-btn"]').trigger('click');
