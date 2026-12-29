@@ -20,6 +20,7 @@ from app.models.member import Member, MemberDivision, MemberStatus
 from app.schemas.member import _normalize_and_validate_email
 from app.schemas.onboarding import MemberDetailResponse
 from app.security.rbac import (
+    DIVISION_MANAGEMENT_ROLES,
     AuthenticatedMember,
     get_current_member,
     require_division_role,
@@ -157,34 +158,30 @@ def _is_admin_or_board(current: AuthenticatedMember) -> bool:
     return current.member.is_system_admin or current.is_board_anywhere()
 
 
-def _coached_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
-    """Return the set of division IDs where the actor holds the COACH role."""
-    return {
-        division_id
-        for division_id, role in current.division_roles.items()
-        if role == DivisionRole.COACH
-    }
+def _managed_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
+    """Return the set of division IDs where the actor holds DIVISION_HEAD or COACH."""
+    return current.division_ids_with_roles(DIVISION_MANAGEMENT_ROLES)
 
 
 async def _require_approval_manager(
     current: Annotated[AuthenticatedMember, Depends(get_current_member)],
 ) -> AuthenticatedMember:
-    """Allow system admins, board members, or coaches; reject regular members with 403."""
-    if _is_admin_or_board(current) or _coached_division_ids(current):
+    """Allow admins, board, division heads, or coaches; reject regular members with 403."""
+    if _is_admin_or_board(current) or _managed_division_ids(current):
         return current
     raise HTTPException(
         status_code=http_status.HTTP_403_FORBIDDEN,
-        detail="Board, system administrator, or coach privileges required",
+        detail="Board, division head, system administrator, or coach privileges required",
     )
 
 
-def _ensure_coach_target_access(current: AuthenticatedMember, member: Member) -> None:
-    """Ensure a coach only operates on members belonging to at least one coached division."""
+def _ensure_division_manager_target_access(current: AuthenticatedMember, member: Member) -> None:
+    """Ensure a division head/coach only operates on members in their managed divisions."""
     if _is_admin_or_board(current):
         return
-    coached_ids = _coached_division_ids(current)
+    managed_ids = _managed_division_ids(current)
     member_division_ids = {membership.division_id for membership in member.division_memberships}
-    if not (member_division_ids & coached_ids):
+    if not (member_division_ids & managed_ids):
         raise HTTPException(
             status_code=http_status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions for this member",
@@ -217,7 +214,7 @@ async def create_join_qr_endpoint(
         AuthenticatedMember,
         Depends(
             require_division_role(
-                {DivisionRole.COACH, DivisionRole.BOARD},
+                {DivisionRole.COACH, DivisionRole.DIVISION_HEAD, DivisionRole.BOARD},
                 allow_global_board=True,
             )
         ),
@@ -336,9 +333,9 @@ async def list_pending_members_endpoint(
                 Member.division_memberships.any(MemberDivision.division_id == division_id)
             )
     else:
-        coached_ids = _coached_division_ids(current)
+        managed_ids = _managed_division_ids(current)
         if division_id is not None:
-            if division_id not in coached_ids:
+            if division_id not in managed_ids:
                 raise HTTPException(
                     status_code=http_status.HTTP_403_FORBIDDEN,
                     detail="Insufficient permissions for the requested division",
@@ -348,7 +345,7 @@ async def list_pending_members_endpoint(
             )
         else:
             stmt = stmt.where(
-                Member.division_memberships.any(MemberDivision.division_id.in_(coached_ids))
+                Member.division_memberships.any(MemberDivision.division_id.in_(managed_ids))
             )
 
     members = (await session.execute(stmt)).scalars().all()
@@ -377,7 +374,7 @@ async def approve_pending_member_endpoint(
             detail="Member not found",
         )
 
-    _ensure_coach_target_access(current, member)
+    _ensure_division_manager_target_access(current, member)
     effective_payload = payload or MemberApproveRequest()
 
     try:
@@ -423,7 +420,7 @@ async def reject_pending_member_endpoint(
             detail="Member not found",
         )
 
-    _ensure_coach_target_access(current, member)
+    _ensure_division_manager_target_access(current, member)
     effective_payload = payload or MemberRejectRequest()
 
     try:

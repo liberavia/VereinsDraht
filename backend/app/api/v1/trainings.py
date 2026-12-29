@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
-from app.models.division import Division, DivisionRole
+from app.models.division import Division
 from app.models.training import (
     Facility,
     RsvpStatus,
@@ -32,7 +32,11 @@ from app.schemas.training import (
     TrainingSessionRead,
 )
 from app.security.audit import append_audit_log
-from app.security.rbac import AuthenticatedMember, get_current_member
+from app.security.rbac import (
+    DIVISION_MANAGEMENT_ROLES,
+    AuthenticatedMember,
+    get_current_member,
+)
 from app.services.onboarding import actor_type_for_authenticated
 from app.services.training_scheduler import generate_upcoming_sessions
 
@@ -58,19 +62,15 @@ def _is_admin_or_board(current: AuthenticatedMember) -> bool:
 
 
 def _managed_division_ids(current: AuthenticatedMember) -> list[uuid.UUID]:
-    """Return division IDs where the actor holds the COACH role."""
-    return [
-        div_id
-        for div_id, role in current.division_roles.items()
-        if role == DivisionRole.COACH
-    ]
+    """Return division IDs where the actor holds a DIVISION_HEAD or COACH role."""
+    return list(current.division_ids_with_roles(DIVISION_MANAGEMENT_ROLES))
 
 
 def _require_division_manager(current: AuthenticatedMember, division_id: uuid.UUID) -> None:
     """Ensure actor can manage training series/generation for the given division."""
     if _is_admin_or_board(current):
         return
-    if current.has_division_role(division_id, {DivisionRole.COACH}):
+    if current.has_division_role(division_id, DIVISION_MANAGEMENT_ROLES):
         return
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

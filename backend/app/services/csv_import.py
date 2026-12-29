@@ -308,7 +308,10 @@ async def import_members_csv(
                     CsvRowError(
                         row_number=row_number,
                         field="role",
-                        message=f"Invalid role '{raw_role}'; expected board, coach, or member",
+                        message=(
+                            f"Invalid role '{raw_role}'; "
+                            "expected board, division_head, coach, or member"
+                        ),
                     )
                 )
 

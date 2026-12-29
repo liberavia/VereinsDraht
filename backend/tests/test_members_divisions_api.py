@@ -1106,6 +1106,167 @@ async def test_reactivate_member_rbac_status_guards_audit_and_matrix_degradation
     assert verify_audit_entries(session.audit_logs).valid is True
 
 
+async def test_division_head_rbac_scope_and_anti_escalation_unit() -> None:
+    """Verify DIVISION_HEAD manages member+coach in own division without escalation."""
+    div_bball = _make_division("basketball", "Basketball")
+    div_turnen = _make_division("turnen", "Turnen")
+
+    board = _make_member(
+        display_name="Vorstand",
+        email="board@verein.localhost",
+        divisions=[(div_bball, DivisionRole.BOARD)],
+    )
+    head_bball = _make_member(
+        display_name="Karin Abteilungsleitung",
+        email="leitung.bball@verein.localhost",
+        divisions=[(div_bball, DivisionRole.DIVISION_HEAD)],
+    )
+    peer_head = _make_member(
+        display_name="Peer Leitung",
+        email="peer.bball@verein.localhost",
+        divisions=[(div_bball, DivisionRole.DIVISION_HEAD)],
+    )
+    coach_bball = _make_member(
+        display_name="Lukas Trainer",
+        email="coach.bball@verein.localhost",
+        divisions=[(div_bball, DivisionRole.COACH)],
+    )
+    member_turnen = _make_member(
+        display_name="Anna Turnen",
+        email="anna.turnen@verein.localhost",
+        divisions=[(div_turnen, DivisionRole.MEMBER)],
+    )
+
+    board_tok, board_rec = _make_session_token(board)
+    head_tok, head_rec = _make_session_token(head_bball)
+    coach_tok, coach_rec = _make_session_token(coach_bball)
+
+    session = _InMemoryCrudSession(
+        divisions=[div_bball, div_turnen],
+        members=[board, head_bball, peer_head, coach_bball, member_turnen],
+        tokens=[board_rec, head_rec, coach_rec],
+    )
+
+    async with _build_client(session) as client:
+        # 1. Division head lists only own division members; foreign division filter returns 403
+        own_list = await client.get(
+            "/api/v1/members",
+            headers={"Authorization": f"Bearer {head_tok}"},
+        )
+        assert own_list.status_code == 200
+        own_emails = {m["email"] for m in own_list.json()}
+        assert "coach.bball@verein.localhost" in own_emails
+        assert "anna.turnen@verein.localhost" not in own_emails
+
+        foreign_list = await client.get(
+            f"/api/v1/members?division_id={div_turnen.id}",
+            headers={"Authorization": f"Bearer {head_tok}"},
+        )
+        assert foreign_list.status_code == 403
+
+        # 2. Division head can create both MEMBER and COACH in own division
+        create_coach = await client.post(
+            "/api/v1/members",
+            headers={"Authorization": f"Bearer {head_tok}"},
+            json={
+                "display_name": "Neuer Trainer",
+                "email": "new.coach@verein.localhost",
+                "divisions": [{"division_id": str(div_bball.id), "role": "coach"}],
+            },
+        )
+        assert create_coach.status_code == 201
+        created_coach_id = create_coach.json()["id"]
+        assert create_coach.json()["divisions"][0]["role"] == "coach"
+
+        # 3. Division head CANNOT assign division_head or board, nor assign foreign division
+        for forbidden_role in ("division_head", "board"):
+            esc_resp = await client.post(
+                "/api/v1/members",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={
+                    "display_name": f"Esc {forbidden_role}",
+                    "email": f"esc.{forbidden_role}@verein.localhost",
+                    "divisions": [{"division_id": str(div_bball.id), "role": forbidden_role}],
+                },
+            )
+            assert esc_resp.status_code == 403
+
+        foreign_create = await client.post(
+            "/api/v1/members",
+            headers={"Authorization": f"Bearer {head_tok}"},
+            json={
+                "display_name": "Foreign Member",
+                "email": "foreign@verein.localhost",
+                "divisions": [{"division_id": str(div_turnen.id), "role": "member"}],
+            },
+        )
+        assert foreign_create.status_code == 403
+
+        # 4. Division head can update a coach in own division, never board or peer head
+        demote_resp = await client.patch(
+            f"/api/v1/members/{created_coach_id}",
+            headers={"Authorization": f"Bearer {head_tok}"},
+            json={"divisions": [{"division_id": str(div_bball.id), "role": "member"}]},
+        )
+        assert demote_resp.status_code == 200
+        assert demote_resp.json()["divisions"][0]["role"] == "member"
+
+        assert (
+            await client.patch(
+                f"/api/v1/members/{peer_head.id}",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={"display_name": "Hijacked"},
+            )
+        ).status_code == 403
+
+        assert (
+            await client.patch(
+                f"/api/v1/members/{board.id}",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={"display_name": "Hijacked Board"},
+            )
+        ).status_code == 403
+
+        # 5. Coach still cannot modify division_head or assign coach role
+        assert (
+            await client.patch(
+                f"/api/v1/members/{head_bball.id}",
+                headers={"Authorization": f"Bearer {coach_tok}"},
+                json={"display_name": "Coach Hijack"},
+            )
+        ).status_code == 403
+
+        # 6. Global deactivate / reactivate / division creation remain board/admin only
+        assert (
+            await client.post(
+                f"/api/v1/members/{created_coach_id}/deactivate",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={"status": "SUSPENDED"},
+            )
+        ).status_code == 403
+
+        assert (
+            await client.post(
+                "/api/v1/divisions",
+                headers={"Authorization": f"Bearer {head_tok}"},
+                json={"slug": "schwimmen", "name": "Schwimmen"},
+            )
+        ).status_code == 403
+
+        # 7. Board CAN create a division_head
+        board_create_head = await client.post(
+            "/api/v1/members",
+            headers={"Authorization": f"Bearer {board_tok}"},
+            json={
+                "display_name": "Neue Leitung Turnen",
+                "email": "leitung.turnen@verein.localhost",
+                "divisions": [{"division_id": str(div_turnen.id), "role": "division_head"}],
+            },
+        )
+        assert board_create_head.status_code == 201
+        assert board_create_head.json()["divisions"][0]["role"] == "division_head"
+
+
 async def test_live_postgres_members_divisions_crud_invite_deactivate() -> None:
     """Live PostgreSQL integration test for CRUD, coach RBAC, invite QR, deactivate & audit."""
     settings = get_settings()

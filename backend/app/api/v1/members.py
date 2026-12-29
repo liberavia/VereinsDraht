@@ -30,7 +30,12 @@ from app.schemas.onboarding import (
     MemberUpdateRequest,
 )
 from app.security.audit import append_audit_log
-from app.security.rbac import AuthenticatedMember, get_current_member, require_board_or_admin
+from app.security.rbac import (
+    DIVISION_MANAGEMENT_ROLES,
+    AuthenticatedMember,
+    get_current_member,
+    require_board_or_admin,
+)
 from app.services.mailer import MailerProtocol, get_mailer
 from app.services.onboarding import (
     OffboardHook,
@@ -52,64 +57,72 @@ def _is_admin_or_board(current: AuthenticatedMember) -> bool:
     return current.member.is_system_admin or current.is_board_anywhere()
 
 
-def _coached_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
-    """Return the set of division IDs where the actor holds the COACH role."""
-    return {
-        division_id
-        for division_id, role in current.division_roles.items()
-        if role == DivisionRole.COACH
-    }
+def _managed_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
+    """Return the set of division IDs where the actor holds DIVISION_HEAD or COACH."""
+    return current.division_ids_with_roles(DIVISION_MANAGEMENT_ROLES)
+
+
+def _head_division_ids(current: AuthenticatedMember) -> set[uuid.UUID]:
+    """Return the set of division IDs where the actor holds the DIVISION_HEAD role."""
+    return current.division_ids_with_roles({DivisionRole.DIVISION_HEAD})
 
 
 async def require_member_manager(
     current: Annotated[AuthenticatedMember, Depends(get_current_member)],
 ) -> AuthenticatedMember:
-    """Allow system admins, board members, or coaches; reject regular members with 403."""
-    if _is_admin_or_board(current) or _coached_division_ids(current):
+    """Allow admins, board, division heads, or coaches; reject regular members with 403."""
+    if _is_admin_or_board(current) or _managed_division_ids(current):
         return current
     raise HTTPException(
         status_code=http_status.HTTP_403_FORBIDDEN,
-        detail="Board, system administrator, or coach privileges required",
+        detail="Board, division head, system administrator, or coach privileges required",
     )
 
 
-def _ensure_coach_target_access(current: AuthenticatedMember, member: Member) -> None:
-    """Ensure a coach only operates on members belonging to at least one coached division."""
+def _ensure_division_manager_target_access(current: AuthenticatedMember, member: Member) -> None:
+    """Ensure a division head/coach only operates on members in their managed divisions."""
     if _is_admin_or_board(current):
         return
-    coached_ids = _coached_division_ids(current)
+    managed_ids = _managed_division_ids(current)
     member_division_ids = {membership.division_id for membership in member.division_memberships}
-    if not (member_division_ids & coached_ids):
+    if not (member_division_ids & managed_ids):
         raise HTTPException(
             status_code=http_status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions for this member",
         )
 
 
-def _ensure_coach_division_assignments(
+def _ensure_division_manager_assignments(
     current: AuthenticatedMember,
     assignments: list[MemberDivisionAssignment],
     *,
     existing_member: Member | None = None,
 ) -> None:
-    """Enforce coach scope and prevent role escalation on division assignments."""
+    """Enforce division-head/coach scope and prevent role escalation on assignments."""
     if _is_admin_or_board(current):
         return
 
-    coached_ids = _coached_division_ids(current)
+    managed_ids = _managed_division_ids(current)
+    head_ids = _head_division_ids(current)
     if not assignments:
         raise HTTPException(
             status_code=http_status.HTTP_403_FORBIDDEN,
-            detail="Coaches must assign at least one coached division",
+            detail="Division heads and coaches must assign at least one managed division",
         )
 
     for item in assignments:
-        if item.division_id not in coached_ids:
+        if item.division_id not in managed_ids:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
-                detail="Coaches may only assign members to divisions they coach",
+                detail="Insufficient permissions to assign members to this division",
             )
-        if item.role != DivisionRole.MEMBER:
+        if item.division_id in head_ids:
+            if item.role not in {DivisionRole.MEMBER, DivisionRole.COACH}:
+                raise HTTPException(
+                    status_code=http_status.HTTP_403_FORBIDDEN,
+                    detail="Division heads may only assign member or coach roles",
+                )
+        elif item.role != DivisionRole.MEMBER:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Coaches may only assign the member role",
@@ -118,11 +131,11 @@ def _ensure_coach_division_assignments(
     if existing_member is not None:
         foreign_divisions = {
             membership.division_id for membership in existing_member.division_memberships
-        } - coached_ids
+        } - managed_ids
         if foreign_divisions:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
-                detail="Coaches cannot alter memberships in divisions they do not coach",
+                detail="Cannot alter memberships in divisions you do not manage",
             )
 
 
@@ -210,9 +223,9 @@ async def list_members(
                 Member.division_memberships.any(MemberDivision.division_id == division_id)
             )
     else:
-        coached_ids = _coached_division_ids(current)
+        managed_ids = _managed_division_ids(current)
         if division_id is not None:
-            if division_id not in coached_ids:
+            if division_id not in managed_ids:
                 raise HTTPException(
                     status_code=http_status.HTTP_403_FORBIDDEN,
                     detail="Insufficient permissions for the requested division",
@@ -222,7 +235,7 @@ async def list_members(
             )
         else:
             stmt = stmt.where(
-                Member.division_memberships.any(MemberDivision.division_id.in_(coached_ids))
+                Member.division_memberships.any(MemberDivision.division_id.in_(managed_ids))
             )
 
     if status is not None:
@@ -252,7 +265,7 @@ async def create_member(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> MemberDetailResponse:
     """Directly create a club member with division assignments and audit logging."""
-    _ensure_coach_division_assignments(current, payload.divisions)
+    _ensure_division_manager_assignments(current, payload.divisions)
     divisions_by_id = await _load_divisions_map(
         session,
         [assignment.division_id for assignment in payload.divisions],
@@ -333,15 +346,16 @@ async def update_member(
             detail="Member not found",
         )
 
-    _ensure_coach_target_access(current, member)
+    _ensure_division_manager_target_access(current, member)
     if not _is_admin_or_board(current):
         target_is_privileged = member.is_system_admin or any(
-            m.role == DivisionRole.BOARD for m in member.division_memberships
+            m.role in {DivisionRole.BOARD, DivisionRole.DIVISION_HEAD}
+            for m in member.division_memberships
         )
         if target_is_privileged:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
-                detail="Coaches cannot modify board or system administrator accounts",
+                detail="Only board or system administrators can modify privileged accounts",
             )
     if payload.status in (MemberStatus.SUSPENDED, MemberStatus.LEFT):
         raise HTTPException(
@@ -352,7 +366,7 @@ async def update_member(
             ),
         )
     if payload.divisions is not None:
-        _ensure_coach_division_assignments(
+        _ensure_division_manager_assignments(
             current,
             payload.divisions,
             existing_member=member,
@@ -481,7 +495,7 @@ async def invite_member(
             detail="Member not found",
         )
 
-    _ensure_coach_target_access(current, member)
+    _ensure_division_manager_target_access(current, member)
     effective_payload = payload or MemberInviteRequest()
 
     invite = await create_personal_invite(

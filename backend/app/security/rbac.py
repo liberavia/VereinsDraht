@@ -58,6 +58,21 @@ class AuthenticatedMember:
         """Return True if the member holds the BOARD role in at least one division."""
         return any(role == DivisionRole.BOARD for role in self.division_roles.values())
 
+    def is_division_head_anywhere(self) -> bool:
+        """Return True if the member holds the DIVISION_HEAD role in at least one division."""
+        return any(role == DivisionRole.DIVISION_HEAD for role in self.division_roles.values())
+
+    def division_ids_with_roles(
+        self,
+        roles: set[DivisionRole] | frozenset[DivisionRole],
+    ) -> set[uuid.UUID]:
+        """Return the set of division IDs where the member holds one of the given roles."""
+        return {
+            division_id
+            for division_id, role in self.division_roles.items()
+            if role in roles
+        }
+
     def has_division_role(
         self,
         division_id: uuid.UUID,
@@ -66,6 +81,11 @@ class AuthenticatedMember:
         """Return True if the member holds one of the allowed roles in the given division."""
         role = self.division_roles.get(division_id)
         return role is not None and role in roles
+
+
+DIVISION_MANAGEMENT_ROLES: frozenset[DivisionRole] = frozenset(
+    {DivisionRole.DIVISION_HEAD, DivisionRole.COACH}
+)
 
 
 def _unauthorized(detail: str) -> HTTPException:
