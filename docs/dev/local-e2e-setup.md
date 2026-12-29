@@ -11,6 +11,26 @@ Diese Anleitung beschreibt das vollständige lokale Setup für Entwicklung, Seed
 * **`podman compose`** (rootless) **oder** **`docker compose`**
 * **`pg_dump` (PostgreSQL Client Tools)** auf dem Host, falls `scripts/migrate.py` mit Pre-Migration-Backup lokal ausgeführt wird
 
+### Hinweis für SteamOS & Image-basierte Linux-Systeme (Silverblue, MicroOS, Bazzite)
+
+Auf unveränderlichen (immutable) Systemen wie **SteamOS** ist `podman` oft vorinstalliert, aber kein Compose-Provider (`Error: looking up compose provider failed`). Ohne das Root-Dateisystem beschreibbar zu machen, lässt sich das offizielle statische Compose-Plugin update-sicher im Benutzerverzeichnis installieren:
+
+```bash
+# 1. Statisches Compose-Plugin (x86_64) im Home-Verzeichnis ablegen
+mkdir -p ~/.docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64" \
+  -o ~/.docker/cli-plugins/docker-compose
+chmod +x ~/.docker/cli-plugins/docker-compose
+
+# 2. Rootless Podman-User-Socket aktivieren
+systemctl --user enable --now podman.socket
+
+# 3. Verifizieren
+podman compose version
+```
+
+*(Für ARM64-Hosts entsprechend `docker-compose-linux-aarch64` verwenden. Da alles unter `~/.docker/` und `~/.config/systemd/user/` liegt, überlebt diese Einrichtung OS-Image-Updates.)*
+
 ---
 
 ## 2. Umgebungsvariablen & Dev-Container starten

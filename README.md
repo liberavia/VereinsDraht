@@ -61,7 +61,11 @@ cp .env.example .env
 podman compose -f docker-compose.dev.yml up -d
 # Alternativ mit Docker:
 # docker compose -f docker-compose.dev.yml up -d
+```
 
+> **Hinweis für SteamOS & Image-basierte Systeme (Silverblue, MicroOS, Bazzite):** Falls `podman compose` mit `looking up compose provider failed` abbricht, genügt das statische Compose-Plugin im Home-Verzeichnis (`~/.docker/cli-plugins/docker-compose`) plus `systemctl --user enable --now podman.socket` – komplett update-fest ohne Root-Eingriff (siehe [docs/dev/local-e2e-setup.md](./docs/dev/local-e2e-setup.md)).
+
+```bash
 # 3. Datenbank migrieren & Demo-Verein "TSV Musterstadt" deterministisch seeden
 backend/.venv/bin/python scripts/migrate.py
 backend/.venv/bin/python scripts/seed.py --reset
