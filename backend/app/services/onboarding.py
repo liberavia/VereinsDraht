@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 from urllib.parse import urlencode
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.db.session import get_db_session
+from app.matrix.client import MatrixAppserviceClient
+from app.matrix.membership_sync import get_matrix_client, offboard_member_matrix
 from app.models.audit_log import ActorType
 from app.models.auth_token import TokenType
 from app.models.member import Member, MemberStatus
@@ -18,7 +23,7 @@ from app.schemas.onboarding import (
     MemberInviteResponse,
 )
 from app.security.audit import append_audit_log
-from app.security.rbac import AuthenticatedMember
+from app.security.rbac import AuthenticatedMember, get_current_member
 from app.security.tokens import create_auth_token, revoke_all_member_tokens
 from app.services.mailer import MailerProtocol
 
@@ -70,9 +75,29 @@ async def noop_offboard_hook(_member: Member) -> None:
     return None
 
 
-def get_offboard_hook() -> OffboardHook:
-    """FastAPI dependency returning the configured member offboarding hook."""
-    return noop_offboard_hook
+def get_offboard_hook(
+    current: Annotated[AuthenticatedMember, Depends(get_current_member)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    matrix_client: Annotated[MatrixAppserviceClient, Depends(get_matrix_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OffboardHook:
+    """FastAPI dependency returning the Matrix-backed member offboarding hook."""
+
+    async def _matrix_offboard_hook(member: Member) -> None:
+        if not member.matrix_user_id:
+            return None
+        await offboard_member_matrix(
+            matrix_client,
+            session,
+            member,
+            club_name=settings.club_name,
+            actor_id=str(current.member.id),
+            actor_type=actor_type_for_authenticated(current),
+            reason=member.status.value,
+            revoke_tokens=False,
+        )
+
+    return _matrix_offboard_hook
 
 
 def build_personal_join_url(settings: Settings, raw_token: str) -> str:
