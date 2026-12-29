@@ -15,6 +15,7 @@ import {
   type TrainingSeries,
   type TrainingSession,
 } from '../api/trainings';
+import HelpTooltip from '../components/HelpTooltip.vue';
 import RsvpSummaryCard from '../components/RsvpSummaryCard.vue';
 import { useAuthStore } from '../stores/auth';
 
@@ -429,7 +430,7 @@ async function handleToggleRsvpDetails(sessionId: string): Promise<void> {
     rsvpErrorBySessionId.value = {
       ...rsvpErrorBySessionId.value,
       [sessionId]:
-        err instanceof Error ? err.message : 'Teilnehmerliste konnte nicht geladen werden.',
+        err instanceof Error ? err.message : 'Rückmeldungen konnten nicht geladen werden.',
     };
   } finally {
     rsvpLoadingBySessionId.value = {
@@ -450,10 +451,10 @@ onMounted(() => {
     <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs">
       <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 class="text-2xl font-bold text-[var(--brand-secondary)]">Trainingszeiten & Live-RSVP</h1>
+          <h1 class="text-2xl font-bold text-[var(--brand-secondary)]">Trainingszeiten & Zu-/Absagen</h1>
           <p class="mt-1 text-sm text-slate-600">
-            Wiederkehrende Trainingsserien pflegen, Termine generieren und Rückmeldungen in Echtzeit
-            einsehen.
+            Hier verwalten Sie wiederkehrende Trainingsserien, erzeugen kommende Termine und sehen
+            die aktuellen Zu-/Absagen der Teilnehmenden je Trainingseinheit.
           </p>
         </div>
 
@@ -481,15 +482,21 @@ onMounted(() => {
             </select>
           </div>
 
-          <button
-            type="button"
-            data-testid="generate-sessions-btn"
-            :disabled="generating || visibleDivisions.length === 0"
-            class="rounded-lg bg-[var(--brand-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-            @click="handleGenerateSessions"
-          >
-            {{ generating ? 'Generiere…' : 'Kommende Termine generieren (14 Tage)' }}
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="generate-sessions-btn"
+              :disabled="generating || visibleDivisions.length === 0"
+              class="rounded-lg bg-[var(--brand-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              @click="handleGenerateSessions"
+            >
+              {{ generating ? 'Generiere…' : 'Kommende Termine generieren (14 Tage)' }}
+            </button>
+            <HelpTooltip
+              label="Hilfe zum Termine generieren"
+              text="Erzeugt aus allen aktiven Trainingsserien konkrete Trainingstermine für die nächsten 14 Tage. Bereits vorhandene Termine werden dabei nicht überschrieben."
+            />
+          </div>
         </div>
       </div>
 
@@ -674,9 +681,15 @@ onMounted(() => {
               </div>
 
               <div>
-                <label for="series-lead-time" class="block text-xs font-semibold text-slate-700">
-                  Vorlaufzeit (Stunden)
-                </label>
+                <div class="flex items-center gap-1.5">
+                  <label for="series-lead-time" class="block text-xs font-semibold text-slate-700">
+                    Vorlaufzeit (Stunden)
+                  </label>
+                  <HelpTooltip
+                    label="Hilfe zur Vorlaufzeit"
+                    text="Gibt an, wie viele Stunden vor Trainingsbeginn die Erinnerung und die Abfrage für Zu- und Absagen in der App geöffnet werden."
+                  />
+                </div>
                 <input
                   id="series-lead-time"
                   v-model.number="seriesForm.lead_time_hours"
@@ -687,15 +700,21 @@ onMounted(() => {
                 />
               </div>
 
-              <label class="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  id="series-active"
-                  v-model="seriesForm.active"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-slate-300 text-[var(--brand-primary)]"
+              <div class="flex items-center gap-2">
+                <label class="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    id="series-active"
+                    v-model="seriesForm.active"
+                    type="checkbox"
+                    class="h-4 w-4 rounded border-slate-300 text-[var(--brand-primary)]"
+                  />
+                  <span>Serie aktiv</span>
+                </label>
+                <HelpTooltip
+                  label="Hilfe zu Serie aktiv"
+                  text="Nur aktive Serien erzeugen beim Generieren neue kommende Trainingstermine. Pausierte Serien bleiben gespeichert, legen aber keine Termine an."
                 />
-                <span>Serie aktiv</span>
-              </label>
+              </div>
 
               <div
                 v-if="seriesFormError"
@@ -807,10 +826,10 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- Section 2: Upcoming Sessions & Live RSVPs -->
+      <!-- Section 2: Upcoming Sessions & Responses -->
       <section class="space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold text-slate-900">Kommende Trainingstermine & Live-RSVP</h2>
+          <h2 class="text-lg font-semibold text-slate-900">Kommende Trainingstermine & Rückmeldungen</h2>
           <button
             type="button"
             data-testid="refresh-sessions-btn"

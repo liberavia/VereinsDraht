@@ -112,8 +112,8 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           requiresAuth: true,
           minRole: 'coach',
-          title: 'Trainings & RSVP',
-          description: 'Trainingseinheiten, Serien und Zu-/Absagen koordinieren.',
+          title: 'Trainings & Zu-/Absagen',
+          description: 'Trainingszeiten planen und Zu-/Absagen der Teilnehmenden überblicken.',
         },
       },
       {

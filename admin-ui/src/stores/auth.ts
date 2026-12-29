@@ -53,9 +53,9 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   },
   {
     to: '/trainings',
-    label: 'Trainings & RSVP',
+    label: 'Trainings & Zu-/Absagen',
     minRole: 'coach',
-    description: 'Trainingseinheiten, Serien und Zu-/Absagen koordinieren.',
+    description: 'Trainingszeiten planen und Zu-/Absagen der Teilnehmenden überblicken.',
   },
   {
     to: '/audit-logs',

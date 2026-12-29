@@ -18,6 +18,7 @@ import {
   type MemberStatus,
 } from '../api/members';
 import CsvImportModal from '../components/CsvImportModal.vue';
+import HelpTooltip from '../components/HelpTooltip.vue';
 import QrPosterModal, { type QrPosterKind } from '../components/QrPosterModal.vue';
 import { useAuthStore } from '../stores/auth';
 
@@ -719,9 +720,15 @@ onMounted(() => {
       class="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-lg font-semibold text-slate-900">
-          Mitglied direkt anlegen
-        </h2>
+        <div class="flex items-center gap-2">
+          <h2 class="text-lg font-semibold text-slate-900">
+            Mitglied direkt anlegen
+          </h2>
+          <HelpTooltip
+            label="Hilfe zur Direkt-Anlage"
+            text="Direkt-Anlage: Sie legen das Mitglied direkt aktiv an und erhalten einen persönlichen Einladungs-QR-Code. Beim Abteilungs-Beitritts-QR scannt das Mitglied einen Aushang, bestätigt per E-Mail-Code und wartet auf Ihre Freigabe."
+          />
+        </div>
         <span class="text-xs text-slate-500">
           {{ authStore.isBoard ? 'Vorstands-Modus (alle Abteilungen & Rollen)' : 'Trainer-Modus (nur eigene Abteilungen, Rolle Mitglied)' }}
         </span>
@@ -766,9 +773,15 @@ onMounted(() => {
           </div>
 
           <div>
-            <label for="member-external-id" class="block text-sm font-medium text-slate-700">
-              Mitgliedsnummer (optional)
-            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="member-external-id" class="block text-sm font-medium text-slate-700">
+                Mitgliedsnummer (optional)
+              </label>
+              <HelpTooltip
+                label="Hilfe zur Mitgliedsnummer"
+                text="Optionale Referenz auf eine externe ID aus Vereinsverwaltung oder Buchhaltung (z. B. Mitgliedsnummer). Es werden keine personenbezogenen Daten zurücksynchronisiert."
+              />
+            </div>
             <input
               id="member-external-id"
               v-model="createForm.external_id"

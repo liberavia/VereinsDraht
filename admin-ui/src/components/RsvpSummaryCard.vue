@@ -139,14 +139,14 @@ function handleToggleDetails(): void {
           class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           @click="handleToggleDetails"
         >
-          {{ expanded ? 'Teilnehmer ausblenden' : 'Teilnehmer anzeigen' }}
+          {{ expanded ? 'Rückmeldungen ausblenden' : 'Rückmeldungen anzeigen' }}
         </button>
       </div>
     </div>
 
     <div v-if="expanded" data-testid="rsvp-details-panel" class="mt-4 border-t border-slate-100 pt-4">
       <p v-if="loadingDetails" data-testid="rsvp-details-loading" class="text-xs text-slate-500">
-        Teilnehmerliste wird geladen…
+        Rückmeldungen werden geladen…
       </p>
 
       <div
