@@ -133,6 +133,48 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     expect(wrapper.find('[data-testid="user-role-badge"]').text()).toBe('Trainer');
   });
 
+  it('enforces division_head role route permissions and displays Abteilungsleiter badge', async () => {
+    const headUser = makeUser({
+      display_name: 'Karin Abteilungsleitung',
+      divisions: [
+        {
+          division_id: 'div-1',
+          slug: 'basketball',
+          name: 'Basketball',
+          role: 'division_head',
+        },
+      ],
+    });
+
+    const { router } = await setupAuthenticatedRouter(headUser, '/');
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia, router],
+      },
+    });
+    await flushPromises();
+
+    // Allowed division-scoped routes
+    for (const path of ['/', '/members', '/facilities', '/trainings', '/about']) {
+      await router.push(path);
+      expect(router.currentRoute.value.path).toBe(path);
+    }
+
+    // Blocked club-wide board/admin routes
+    for (const blockedPath of ['/divisions', '/audit-logs', '/branding', '/system']) {
+      await router.push(blockedPath);
+      expect(router.currentRoute.value.path).toBe('/');
+      expect(router.currentRoute.value.query.denied).toBe('1');
+    }
+
+    const authStore = useAuthStore();
+    expect(authStore.highestRole).toBe('division_head');
+    expect(authStore.isDivisionHead).toBe(true);
+    expect(authStore.isCoach).toBe(true);
+    expect(authStore.isBoard).toBe(false);
+    expect(wrapper.find('[data-testid="user-role-badge"]').text()).toBe('Abteilungsleiter');
+  });
+
   it('enforces board role route permissions and blocks /system', async () => {
     const boardUser = makeUser({
       display_name: 'Vorstand Vera',

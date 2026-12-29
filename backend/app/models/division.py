@@ -14,6 +14,7 @@ class DivisionRole(StrEnum):
     """Role of a member within a club division."""
 
     BOARD = "board"
+    DIVISION_HEAD = "division_head"
     COACH = "coach"
     MEMBER = "member"
 

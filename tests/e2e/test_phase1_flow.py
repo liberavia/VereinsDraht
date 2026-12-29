@@ -424,6 +424,7 @@ async def _run_seed_reset_is_deterministic() -> None:
         assert set(res1.member_ids.keys()) == {
             "admin@tsv-musterstadt.de",
             "vorstand@tsv-musterstadt.de",
+            "leitung.basketball@tsv-musterstadt.de",
             "trainer.basketball@tsv-musterstadt.de",
             "trainer.turnen@tsv-musterstadt.de",
             "max.basketball@tsv-musterstadt.de",
@@ -473,6 +474,10 @@ async def _run_seed_reset_is_deterministic() -> None:
         assert roles_by_email == {
             "admin@tsv-musterstadt.de": (True, []),
             "anna.turnen@tsv-musterstadt.de": (False, [("turnen", DivisionRole.MEMBER)]),
+            "leitung.basketball@tsv-musterstadt.de": (
+                False,
+                [("basketball", DivisionRole.DIVISION_HEAD)],
+            ),
             "max.basketball@tsv-musterstadt.de": (False, [("basketball", DivisionRole.MEMBER)]),
             "trainer.basketball@tsv-musterstadt.de": (False, [("basketball", DivisionRole.COACH)]),
             "trainer.turnen@tsv-musterstadt.de": (False, [("turnen", DivisionRole.COACH)]),
@@ -839,7 +844,7 @@ async def _run_phase1_live_postgres_seed_and_e2e() -> None:
             seed_res = await seed_demo_data(seed_session, reset=True, settings=pg_settings)
             assert seed_res.club_name == "TSV Musterstadt"
             assert seed_res.divisions_count == 2
-            assert seed_res.members_count == 6
+            assert seed_res.members_count == 7
             assert seed_res.training_sessions_count >= 4
 
             # Verify idempotent re-run without --reset on PostgreSQL

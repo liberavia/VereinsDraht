@@ -58,7 +58,7 @@ def _run_alembic(*args: str) -> None:
 
 def test_enum_values() -> None:
     """Verify domain enum values match the persistence contract."""
-    assert [r.value for r in DivisionRole] == ["board", "coach", "member"]
+    assert [r.value for r in DivisionRole] == ["board", "division_head", "coach", "member"]
     assert [s.value for s in MemberStatus] == [
         "ACTIVE",
         "PENDING_APPROVAL",

@@ -36,6 +36,7 @@ from app.matrix.membership_sync import (
 from app.matrix.provisioning import (
     POWER_LEVEL_BOARD,
     POWER_LEVEL_COACH,
+    POWER_LEVEL_DIVISION_HEAD,
     POWER_LEVEL_MEMBER,
     club_root_space_alias,
     facility_room_alias,
@@ -514,6 +515,7 @@ def test_build_matrix_localpart_normalizes_umlauts_and_matches_namespace() -> No
 def test_role_to_power_level_mapping() -> None:
     assert role_to_power_level(DivisionRole.MEMBER) == POWER_LEVEL_MEMBER == 0
     assert role_to_power_level(DivisionRole.COACH) == POWER_LEVEL_COACH == 50
+    assert role_to_power_level(DivisionRole.DIVISION_HEAD) == POWER_LEVEL_DIVISION_HEAD == 65
     assert role_to_power_level(DivisionRole.BOARD) == POWER_LEVEL_BOARD == 75
     assert role_to_power_level(DivisionRole.MEMBER, is_system_admin=True) == POWER_LEVEL_BOARD == 75
 
@@ -523,6 +525,7 @@ def test_role_to_power_level_mapping() -> None:
     [
         (DivisionRole.MEMBER, POWER_LEVEL_MEMBER, False),
         (DivisionRole.COACH, POWER_LEVEL_COACH, True),
+        (DivisionRole.DIVISION_HEAD, POWER_LEVEL_DIVISION_HEAD, True),
         (DivisionRole.BOARD, POWER_LEVEL_BOARD, True),
     ],
 )

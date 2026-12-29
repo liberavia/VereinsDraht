@@ -201,7 +201,7 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
           display_name: string;
           email: string;
           external_id?: string | null;
-          divisions: Array<{ division_id: string; role: 'board' | 'coach' | 'member' }>;
+          divisions: Array<{ division_id: string; role: 'board' | 'division_head' | 'coach' | 'member' }>;
         };
         const created = makeMember({
           id: 'mem-created',
@@ -466,6 +466,75 @@ describe('Admin-UI MembersView, DivisionsView, CsvImportModal & QrPosterModal', 
       .find('[data-testid="create-member-role-select"]')
       .findAll('option');
     expect(roleOptions.map((opt) => (opt.element as HTMLOptionElement).value)).toEqual(['member']);
+  });
+
+  it('MembersView enforces division_head RBAC (allows member & coach in headed division, hides board/global actions)', async () => {
+    seedAuth(
+      makeUser({
+        display_name: 'Karin Abteilungsleitung',
+        divisions: [
+          { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'division_head' },
+        ],
+      }),
+      'head-token',
+    );
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/v1/divisions') {
+        return jsonResponse([
+          makeDivision({ id: 'div-turnen', slug: 'turnen', name: 'Turnen' }),
+          makeDivision({ id: 'div-fussball', slug: 'fussball', name: 'Fußball' }),
+        ]);
+      }
+      if (url.startsWith('/api/v1/members/pending')) {
+        return jsonResponse([]);
+      }
+      if (url.startsWith('/api/v1/members')) {
+        return jsonResponse([
+          makeMember({ id: 'mem-1', status: 'ACTIVE' }),
+          makeMember({
+            id: 'mem-head',
+            display_name: 'Karin Abteilungsleitung',
+            email: 'karin@verein.de',
+            status: 'ACTIVE',
+            divisions: [
+              { division_id: 'div-turnen', slug: 'turnen', name: 'Turnen', role: 'division_head' },
+            ],
+          }),
+        ]);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const wrapper = mount(MembersView, {
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    // Renders Abteilungsleiter role label in member list
+    expect(wrapper.text()).toContain('Abteilungsleiter');
+
+    // Global board/admin actions remain hidden
+    expect(wrapper.find('[data-testid="open-csv-import-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="member-deactivate-btn-mem-1"]').exists()).toBe(false);
+
+    // Create form scopes divisions to headed division and allows member + coach (never division_head/board)
+    await wrapper.find('[data-testid="open-create-member-btn"]').trigger('click');
+    const divOptions = wrapper
+      .find('[data-testid="create-member-division-select"]')
+      .findAll('option')
+      .filter((opt) => (opt.element as HTMLOptionElement).value !== '');
+    expect(divOptions.map((opt) => opt.text())).toEqual(['Turnen']);
+
+    const roleOptions = wrapper
+      .find('[data-testid="create-member-role-select"]')
+      .findAll('option');
+    expect(roleOptions.map((opt) => (opt.element as HTMLOptionElement).value)).toEqual([
+      'member',
+      'coach',
+    ]);
   });
 
   it('CsvImportModal enforces Dry-Run first, renders errors/counts, then commits and emits imported', async () => {

@@ -46,6 +46,7 @@ const STATUS_BADGE_MAP: Record<
 
 const ROLE_LABELS: Record<DivisionRole, string> = {
   board: 'Vorstand',
+  division_head: 'Abteilungsleiter',
   coach: 'Trainer',
   member: 'Mitglied',
 };
@@ -150,10 +151,20 @@ const qrModal = reactive<{
   kind: 'personal',
 });
 
-const coachDivisionIds = computed(() => {
+const headDivisionIds = computed(() => {
   const ids = new Set<string>();
   for (const division of authStore.user?.divisions ?? []) {
-    if (division.role === 'coach') {
+    if (division.role === 'division_head') {
+      ids.add(division.division_id);
+    }
+  }
+  return ids;
+});
+
+const managedDivisionIds = computed(() => {
+  const ids = new Set<string>();
+  for (const division of authStore.user?.divisions ?? []) {
+    if (division.role === 'division_head' || division.role === 'coach') {
       ids.add(division.division_id);
     }
   }
@@ -164,19 +175,38 @@ const manageableDivisions = computed<Division[]>(() => {
   if (authStore.isBoard) {
     return divisions.value;
   }
-  return divisions.value.filter((division) => coachDivisionIds.value.has(division.id));
+  return divisions.value.filter((division) => managedDivisionIds.value.has(division.id));
 });
 
-const availableRoleOptions = computed<ReadonlyArray<{ value: DivisionRole; label: string }>>(() => {
+function roleOptionsForDivision(
+  divisionId: string,
+): ReadonlyArray<{ value: DivisionRole; label: string }> {
   if (authStore.isBoard) {
     return [
       { value: 'member', label: 'Mitglied' },
       { value: 'coach', label: 'Trainer' },
+      { value: 'division_head', label: 'Abteilungsleiter' },
       { value: 'board', label: 'Vorstand' },
     ];
   }
+  if (
+    headDivisionIds.value.has(divisionId) ||
+    (!divisionId && authStore.isDivisionHead)
+  ) {
+    return [
+      { value: 'member', label: 'Mitglied' },
+      { value: 'coach', label: 'Trainer' },
+    ];
+  }
   return [{ value: 'member', label: 'Mitglied' }];
-});
+}
+
+function handleAssignmentDivisionChange(assignment: MemberDivisionAssignment): void {
+  const allowed = roleOptionsForDivision(assignment.division_id).map((opt) => opt.value);
+  if (!allowed.includes(assignment.role)) {
+    assignment.role = 'member';
+  }
+}
 
 const activeDivisionForQr = computed<Division | null>(() => {
   if (filterDivisionId.value) {
@@ -818,6 +848,7 @@ onMounted(() => {
               :data-testid="idx === 0 ? 'create-member-division-select' : `create-member-division-select-${idx}`"
               required
               class="min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+              @change="handleAssignmentDivisionChange(assignment)"
             >
               <option value="" disabled>Abteilung wählen…</option>
               <option
@@ -832,10 +863,10 @@ onMounted(() => {
             <select
               v-model="assignment.role"
               :data-testid="idx === 0 ? 'create-member-role-select' : `create-member-role-select-${idx}`"
-              class="w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
+              class="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[var(--brand-primary)] focus:outline-none"
             >
               <option
-                v-for="roleOpt in availableRoleOptions"
+                v-for="roleOpt in roleOptionsForDivision(assignment.division_id)"
                 :key="roleOpt.value"
                 :value="roleOpt.value"
               >

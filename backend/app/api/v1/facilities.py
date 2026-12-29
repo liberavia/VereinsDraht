@@ -11,11 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_session
-from app.models.division import DivisionRole
 from app.models.training import Facility
 from app.schemas.training import FacilityCreate, FacilityRead, FacilityUpdate
 from app.security.audit import append_audit_log
-from app.security.rbac import AuthenticatedMember, get_current_member
+from app.security.rbac import (
+    DIVISION_MANAGEMENT_ROLES,
+    AuthenticatedMember,
+    get_current_member,
+)
 from app.services.onboarding import actor_type_for_authenticated
 
 router = APIRouter(prefix="/facilities", tags=["facilities"])
@@ -35,13 +38,13 @@ _NON_NULLABLE_FACILITY_FIELDS: frozenset[str] = frozenset({"name", "address"})
 async def require_facility_manager(
     current: Annotated[AuthenticatedMember, Depends(get_current_member)],
 ) -> AuthenticatedMember:
-    """Require admin, board, or coach privileges to mutate facilities."""
-    is_coach = any(role == DivisionRole.COACH for role in current.division_roles.values())
-    if current.member.is_system_admin or current.is_board_anywhere() or is_coach:
+    """Require admin, board, division head, or coach privileges to mutate facilities."""
+    has_division_management = bool(current.division_ids_with_roles(DIVISION_MANAGEMENT_ROLES))
+    if current.member.is_system_admin or current.is_board_anywhere() or has_division_management:
         return current
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Coach, board, or system administrator privileges required",
+        detail="Coach, division head, board, or system administrator privileges required",
     )
 
 

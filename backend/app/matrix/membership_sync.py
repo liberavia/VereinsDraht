@@ -20,6 +20,7 @@ from app.matrix.client import MatrixAppserviceClient, MatrixClientError
 from app.matrix.provisioning import (
     POWER_LEVEL_BOARD,
     POWER_LEVEL_COACH,
+    POWER_LEVEL_DIVISION_HEAD,
     POWER_LEVEL_MEMBER,
     club_root_space_alias,
     ensure_club_structure,
@@ -83,6 +84,8 @@ def role_to_power_level(role: DivisionRole, *, is_system_admin: bool = False) ->
     """Map a division role and system-admin flag to a Matrix room power level."""
     if is_system_admin or role == DivisionRole.BOARD:
         return POWER_LEVEL_BOARD
+    if role == DivisionRole.DIVISION_HEAD:
+        return POWER_LEVEL_DIVISION_HEAD
     if role == DivisionRole.COACH:
         return POWER_LEVEL_COACH
     return POWER_LEVEL_MEMBER
@@ -256,10 +259,18 @@ async def sync_member_rooms(
     is_admin_or_board = member.is_system_admin or any(
         membership.role == DivisionRole.BOARD for membership in memberships
     )
+    is_division_head_anywhere = any(
+        membership.role == DivisionRole.DIVISION_HEAD for membership in memberships
+    )
     is_coach_anywhere = any(membership.role == DivisionRole.COACH for membership in memberships)
 
-    if is_admin_or_board or is_coach_anywhere:
-        facility_level = POWER_LEVEL_BOARD if is_admin_or_board else POWER_LEVEL_COACH
+    if is_admin_or_board or is_division_head_anywhere or is_coach_anywhere:
+        if is_admin_or_board:
+            facility_level = POWER_LEVEL_BOARD
+        elif is_division_head_anywhere:
+            facility_level = POWER_LEVEL_DIVISION_HEAD
+        else:
+            facility_level = POWER_LEVEL_COACH
         await _join_room(club_structure.facility_room_id)
         await client.set_user_power_level(
             club_structure.facility_room_id,

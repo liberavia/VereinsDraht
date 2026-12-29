@@ -7,7 +7,7 @@ const FALLBACK_VERSION = '0.1.0';
 const REPOSITORY_URL = 'https://github.com/liberavia/VereinsDraht';
 
 const PURPOSE_ITEMS: readonly string[] = [
-  'Mitglieder- & Abteilungsverwaltung mit klarer Rollen-Trennung (Vorstand, Trainer, Mitglieder)',
+  'Mitglieder- & Abteilungsverwaltung mit klarer Rollen-Trennung (Vorstand, Abteilungsleiter, Trainer, Mitglieder)',
   'Passwortloses Onboarding (Direkt-Anlage, Abteilungs-Beitritts-QR mit 6-stelligem E-Mail-OTP & Freigabe, 2-Schritt-CSV-Import)',
   'Sportstätten-Stammdaten, wiederkehrende Trainingsserien & Live-Zu-/Absagen',
   'Datensparsame Vereins-Kommunikation über Matrix (Continuwuity) mit Hybrid-Ende-zu-Ende-Verschlüsselung (Team-Chats E2EE)',
