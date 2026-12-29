@@ -13,6 +13,7 @@ from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.divisions import router as divisions_router
 from app.api.v1.members import router as members_router
+from app.api.v1.members_import import router as members_import_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.settings import well_known_router
 from app.core.config import get_settings
@@ -54,6 +55,7 @@ app = FastAPI(
 app.include_router(well_known_router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(divisions_router, prefix="/api/v1")
+app.include_router(members_import_router, prefix="/api/v1")
 app.include_router(members_router, prefix="/api/v1")
 app.include_router(settings_router, prefix="/api/v1")
 app.include_router(audit_logs_router, prefix="/api/v1")
