@@ -75,6 +75,12 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     minRole: 'admin',
     description: 'Systemdiagnose, Schnittstellenstatus und administrative Konfiguration.',
   },
+  {
+    to: '/about',
+    label: 'Über VereinsDraht',
+    minRole: 'coach',
+    description: 'Einsatzzweck, Funktionsumfang, Abgrenzung, Lizenz und Vereinsinfos.',
+  },
 ];
 
 function readStoredToken(): string | null {
