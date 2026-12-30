@@ -16,6 +16,7 @@ import DivisionsView from '../views/DivisionsView.vue';
 import FacilitiesView from '../views/FacilitiesView.vue';
 import FacilityIssuesView from '../views/FacilityIssuesView.vue';
 import LoginView from '../views/LoginView.vue';
+import MemberCardTemplateView from '../views/MemberCardTemplateView.vue';
 import MembersView from '../views/MembersView.vue';
 import SystemStatusView from '../views/SystemStatusView.vue';
 import TrainingsView from '../views/TrainingsView.vue';
@@ -150,6 +151,17 @@ export const routes: RouteRecordRaw[] = [
           title: 'Branding & Rechtstexte',
           description:
             'Vereinsname, Farben, Logo sowie Impressum- und Datenschutz-Links pflegen.',
+        },
+      },
+      {
+        path: 'member-card-template',
+        name: 'member-card-template',
+        component: MemberCardTemplateView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'board',
+          title: 'Vereinsausweis',
+          description: 'Layout und Felder des digitalen SD-JWT-Vereinsausweises konfigurieren.',
         },
       },
       {

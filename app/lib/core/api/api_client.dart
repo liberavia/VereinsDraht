@@ -358,6 +358,16 @@ class VereinsDrahtApiClient {
     return updated;
   }
 
+  /// Issue or refresh the member's offline-verifiable EdDSA SD-JWT club card (#56/#57).
+  Future<(Map<String, dynamic>, StoredSession)> issueMemberCard(StoredSession session) async {
+    final (resp, updated) = await sendAuthenticated(
+      session: session,
+      method: 'POST',
+      path: '/api/v1/member-card/issue',
+    );
+    return (_decodeJsonMap(resp), updated);
+  }
+
   /// Log out the current device session and its refresh token family.
   Future<void> logout(StoredSession session) async {
     try {

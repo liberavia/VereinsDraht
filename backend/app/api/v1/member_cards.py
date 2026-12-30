@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -32,12 +33,60 @@ from app.models.auth_token import TokenType
 from app.models.club_settings import ClubSettings
 from app.models.member import Member, MemberDivision, MemberStatus
 from app.security.audit import append_audit_log
-from app.security.rbac import AuthenticatedMember, http_bearer
+from app.security.rbac import (
+    AuthenticatedMember,
+    get_current_member,
+    http_bearer,
+    require_board_or_admin,
+)
 from app.security.tokens import lookup_valid_token
 from app.services.onboarding import actor_type_for_authenticated
 
+HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
 did_well_known_router = APIRouter(tags=["did-web"])
 router = APIRouter(prefix="/member-card", tags=["member-card"])
+
+
+class CardTemplateConfig(BaseModel):
+    """Board-configurable digital membership card layout (`card_template.json`)."""
+
+    accent_color: str = Field(default="#1e40af", min_length=7, max_length=7)
+    subtitle: str = Field(default="Digitaler Vereinsausweis", min_length=1, max_length=120)
+    validity_notice: str = Field(
+        default="Offline prüfbar via Ed25519 / did:web · Nur gültig bei aktiver Mitgliedschaft.",
+        min_length=1,
+        max_length=240,
+    )
+    show_divisions: bool = True
+    show_member_id: bool = True
+    show_status_badge: bool = True
+
+    @field_validator("accent_color")
+    @classmethod
+    def validate_accent_color(cls, value: str) -> str:
+        stripped = value.strip()
+        if not HEX_COLOR_RE.fullmatch(stripped):
+            raise ValueError("accent_color must match ^#[0-9a-fA-F]{6}$")
+        return stripped
+
+    @field_validator("subtitle", "validity_notice")
+    @classmethod
+    def validate_non_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field must not be blank")
+        return stripped
+
+
+def _effective_card_template(club_settings: ClubSettings | None) -> CardTemplateConfig:
+    if club_settings is not None and isinstance(club_settings.card_template, dict):
+        try:
+            return CardTemplateConfig.model_validate(club_settings.card_template)
+        except ValueError:
+            pass
+    default_color = club_settings.primary_color if club_settings is not None else "#1e40af"
+    return CardTemplateConfig(accent_color=default_color)
 
 
 class MemberCardIssueResponse(BaseModel):
@@ -54,6 +103,7 @@ class MemberCardIssueResponse(BaseModel):
     primary_color: str
     secondary_color: str
     logo_url: str | None = None
+    card_template: CardTemplateConfig = Field(default_factory=CardTemplateConfig)
 
 
 class MemberCardVerifyRequest(BaseModel):
@@ -232,7 +282,65 @@ async def issue_my_member_card(
         primary_color=primary_color,
         secondary_color=secondary_color,
         logo_url=logo_url,
+        card_template=_effective_card_template(club_settings),
     )
+
+
+@router.get("/template", response_model=CardTemplateConfig)
+async def get_card_template(
+    _current: Annotated[AuthenticatedMember, Depends(get_current_member)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> CardTemplateConfig:
+    """Return the active Vereinsausweis layout configuration (`card_template.json`)."""
+    club_settings = (
+        await session.execute(select(ClubSettings).where(ClubSettings.id == 1))
+    ).scalar_one_or_none()
+    return _effective_card_template(club_settings)
+
+
+@router.put("/template", response_model=CardTemplateConfig)
+async def update_card_template(
+    payload: CardTemplateConfig,
+    current: Annotated[AuthenticatedMember, Depends(require_board_or_admin)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> CardTemplateConfig:
+    """Persist validated Vereinsausweis layout (`card_template.json`) with audit entry."""
+    settings = get_settings()
+    club_settings = (
+        await session.execute(select(ClubSettings).where(ClubSettings.id == 1))
+    ).scalar_one_or_none()
+
+    before = _effective_card_template(club_settings).model_dump()
+    after = payload.model_dump()
+    now = datetime.now(UTC)
+
+    if club_settings is None:
+        club_settings = ClubSettings(
+            id=1,
+            club_name=settings.club_name,
+            primary_color="#1e40af",
+            secondary_color="#0f172a",
+            matrix_homeserver_url=settings.continuwuity_url,
+            companion_api_url=f"https://{settings.club_domain}",
+            enabled_modules=[],
+            card_template=after,
+            updated_at=now,
+        )
+        session.add(club_settings)
+    else:
+        club_settings.card_template = after
+        club_settings.updated_at = now
+
+    await append_audit_log(
+        session,
+        actor_id=str(current.member.id),
+        actor_type=actor_type_for_authenticated(current),
+        action="member_card.template.updated",
+        target_resource="club_settings:1",
+        metadata_diff={"before": before, "after": after},
+    )
+    await session.commit()
+    return payload
 
 
 @router.post("/verify", response_model=MemberCardVerifyResponse)

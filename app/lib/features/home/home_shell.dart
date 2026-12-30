@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_devices_screen.dart';
+import '../card/member_card_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../chat/matrix_client.dart';
@@ -15,6 +16,7 @@ class HomeShell extends StatefulWidget {
     required this.sessionController,
     this.trainingsController,
     this.chatController,
+    this.memberCardController,
     this.chatTabBuilder,
     this.idCardTabBuilder,
     this.accountTabBuilder,
@@ -23,6 +25,7 @@ class HomeShell extends StatefulWidget {
   final AppSessionController sessionController;
   final TrainingsController? trainingsController;
   final ChatController? chatController;
+  final MemberCardController? memberCardController;
   final WidgetBuilder? chatTabBuilder;
   final WidgetBuilder? idCardTabBuilder;
   final WidgetBuilder? accountTabBuilder;
@@ -37,6 +40,8 @@ class _HomeShellState extends State<HomeShell> {
   late final bool _ownsTrainingsController;
   late final ChatController _chatController;
   late final bool _ownsChatController;
+  late final MemberCardController _memberCardController;
+  late final bool _ownsMemberCardController;
 
   @override
   void initState() {
@@ -44,6 +49,9 @@ class _HomeShellState extends State<HomeShell> {
     _ownsTrainingsController = widget.trainingsController == null;
     _trainingsController = widget.trainingsController ??
         TrainingsController(sessionController: widget.sessionController);
+    _ownsMemberCardController = widget.memberCardController == null;
+    _memberCardController = widget.memberCardController ??
+        MemberCardController(sessionController: widget.sessionController);
 
     _ownsChatController = widget.chatController == null;
     if (widget.chatController != null) {
@@ -77,6 +85,9 @@ class _HomeShellState extends State<HomeShell> {
       _chatController.matrixClient?.close();
       _chatController.dispose();
     }
+    if (_ownsMemberCardController) {
+      _memberCardController.dispose();
+    }
     super.dispose();
   }
 
@@ -89,10 +100,7 @@ class _HomeShellState extends State<HomeShell> {
       TrainingsScreen(controller: _trainingsController),
       widget.chatTabBuilder?.call(context) ?? MatrixChatScreen(controller: _chatController),
       widget.idCardTabBuilder?.call(context) ??
-          const _SectionPlaceholder(
-            title: 'Vereinsausweis',
-            subtitle: 'Dein offline-prüfbarer digitaler Vereinsausweis erscheint hier in Welle 5.',
-          ),
+          MemberCardScreen(controller: _memberCardController),
       widget.accountTabBuilder?.call(context) ??
           AccountDevicesScreen(sessionController: widget.sessionController),
     ];
@@ -143,30 +151,6 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Konto',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionPlaceholder extends StatelessWidget {
-  const _SectionPlaceholder({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(subtitle, textAlign: TextAlign.center),
-          ],
-        ),
       ),
     );
   }

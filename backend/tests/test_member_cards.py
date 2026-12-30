@@ -218,6 +218,30 @@ async def test_live_postgres_did_web_sd_jwt_issuance_and_revocation_api() -> Non
                 assert jwk["kty"] == "OKP"
                 assert jwk["crv"] == "Ed25519"
 
+                # 1b. Board/admin can update card_template.json and member-card/issue returns it
+                r_tpl_put = await client.put(
+                    "/api/v1/member-card/template",
+                    headers={"Authorization": f"Bearer {admin_token}"},
+                    json={
+                        "accent_color": "#0f766e",
+                        "subtitle": "TSV Ausweis 2027",
+                        "validity_notice": "Gültig bei aktiver Mitgliedschaft.",
+                        "show_divisions": True,
+                        "show_member_id": True,
+                        "show_status_badge": True,
+                    },
+                )
+                assert r_tpl_put.status_code == 200, r_tpl_put.text
+                assert r_tpl_put.json()["accent_color"] == "#0f766e"
+
+                # Member cannot update template (403)
+                r_tpl_forbid = await client.put(
+                    "/api/v1/member-card/template",
+                    headers={"Authorization": f"Bearer {member_token}"},
+                    json={"accent_color": "#000000"},
+                )
+                assert r_tpl_forbid.status_code == 403
+
                 # 2. Issue SD-JWT card for ACTIVE member
                 r_issue = await client.post(
                     "/api/v1/member-card/issue",
@@ -225,6 +249,8 @@ async def test_live_postgres_did_web_sd_jwt_issuance_and_revocation_api() -> Non
                 )
                 assert r_issue.status_code == 200, r_issue.text
                 card_data = r_issue.json()
+                assert card_data["card_template"]["accent_color"] == "#0f766e"
+                assert card_data["card_template"]["subtitle"] == "TSV Ausweis 2027"
                 sd_jwt = card_data["sd_jwt"]
                 assert card_data["disclosed_claims"]["display_name"] == "Lena Aktiv"
                 assert card_data["disclosed_claims"]["divisions"] == ["Handball"]
