@@ -31,6 +31,11 @@ class ClubSettings(Base):
     )
     matrix_root_space_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     matrix_facility_room_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    card_template: Mapped[dict | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+        default=None,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
