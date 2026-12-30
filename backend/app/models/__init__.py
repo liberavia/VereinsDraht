@@ -10,6 +10,7 @@ from app.models.facility_issue import (
     FacilityIssueStatus,
 )
 from app.models.member import Member, MemberDivision, MemberStatus
+from app.models.push import PushEvent, PushEventType, PushPlatform, PushSubscription
 from app.models.training import (
     Facility,
     RsvpStatus,
@@ -32,6 +33,10 @@ __all__ = [
     "Member",
     "MemberDivision",
     "MemberStatus",
+    "PushEvent",
+    "PushEventType",
+    "PushPlatform",
+    "PushSubscription",
     "RsvpStatus",
     "TokenType",
     "TrainingRsvp",
