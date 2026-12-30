@@ -52,6 +52,36 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+class RefreshTokenRequest(BaseModel):
+    """Request payload for rotating a long-lived mobile refresh token."""
+
+    refresh_token: str = Field(min_length=16, max_length=512)
+
+
+class RefreshTokenResponse(BaseModel):
+    """Response returned after atomic refresh-token rotation."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    expires_at: datetime
+    refresh_token: str
+    refresh_expires_in: int
+    refresh_expires_at: datetime
+    device_id: str
+
+
+class DeviceSessionItem(BaseModel):
+    """Active mobile device session summary for the authenticated member."""
+
+    device_id: str
+    device_name: str | None = None
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    current: bool = False
+
+
 class QrLoginStartResponse(BaseModel):
     """Response payload when starting a QR-code login challenge."""
 

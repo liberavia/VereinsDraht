@@ -13,6 +13,7 @@ from app.db.session import get_db_session
 from app.schemas.auth import (
     AuthMeDivision,
     AuthMeResponse,
+    DeviceSessionItem,
     MagicLinkAcceptedResponse,
     MagicLinkRequest,
     MagicLinkVerifyRequest,
@@ -20,15 +21,22 @@ from app.schemas.auth import (
     QrLoginApproveResponse,
     QrLoginStartResponse,
     QrLoginStatusResponse,
+    RefreshTokenRequest,
+    RefreshTokenResponse,
     TokenResponse,
 )
 from app.security.auth import (
+    MOBILE_ACCESS_TTL,
+    MOBILE_REFRESH_TTL,
     SESSION_TTL,
     AuthError,
     approve_qr_login,
+    list_member_device_sessions,
     logout_session,
     poll_qr_login,
     request_magic_link,
+    revoke_member_device,
+    rotate_refresh_token,
     start_qr_login,
     verify_magic_link,
 )
@@ -149,6 +157,91 @@ async def get_qr_login_status(
         token_type=result.token_type if result.access_token is not None else None,
         expires_at=result.expires_at,
     )
+
+
+@router.post(
+    "/refresh",
+    status_code=status.HTTP_200_OK,
+    response_model=RefreshTokenResponse,
+)
+async def refresh_mobile_session(
+    payload: RefreshTokenRequest,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> RefreshTokenResponse:
+    """Atomically rotate a mobile refresh token for a fresh access + refresh pair."""
+    try:
+        pair, _member = await rotate_refresh_token(
+            session,
+            raw_refresh_token=payload.refresh_token,
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    response.headers["Cache-Control"] = "no-store"
+    return RefreshTokenResponse(
+        access_token=pair.access_token,
+        token_type="bearer",
+        expires_in=int(MOBILE_ACCESS_TTL.total_seconds()),
+        expires_at=pair.access_expires_at,
+        refresh_token=pair.refresh_token,
+        refresh_expires_in=int(MOBILE_REFRESH_TTL.total_seconds()),
+        refresh_expires_at=pair.refresh_expires_at,
+        device_id=pair.device_id,
+    )
+
+
+@router.get(
+    "/devices",
+    status_code=status.HTTP_200_OK,
+    response_model=list[DeviceSessionItem],
+)
+async def list_devices(
+    current: Annotated[AuthenticatedMember, Depends(get_current_member)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[DeviceSessionItem]:
+    """List active mobile device sessions belonging to the authenticated member."""
+    raw_family = (current.session_token.metadata_json or {}).get("family_id")
+    current_family = raw_family if isinstance(raw_family, str) else None
+    devices = await list_member_device_sessions(
+        session,
+        member_id=current.member.id,
+        current_family_id=current_family,
+    )
+    return [
+        DeviceSessionItem(
+            device_id=item.device_id,
+            device_name=item.device_name,
+            created_at=item.created_at,
+            last_used_at=item.last_used_at,
+            expires_at=item.expires_at,
+            current=item.current,
+        )
+        for item in devices
+    ]
+
+
+@router.delete(
+    "/devices/{device_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def revoke_device(
+    device_id: str,
+    current: Annotated[AuthenticatedMember, Depends(get_current_member)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    """Revoke all active session and refresh tokens for a single mobile device."""
+    revoked_count = await revoke_member_device(
+        session,
+        member=current.member,
+        device_id=device_id,
+    )
+    if revoked_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device session not found",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

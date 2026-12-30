@@ -25,9 +25,9 @@ from app.models.auth_token import TokenType
 from app.models.member import Member, MemberDivision, MemberStatus
 from app.schemas.onboarding import MemberDetailResponse
 from app.security.audit import append_audit_log
-from app.security.auth import SESSION_TTL
+from app.security.auth import issue_mobile_session_pair
 from app.security.rbac import AuthenticatedMember, require_board_or_admin
-from app.security.tokens import create_auth_token, lookup_valid_token, revoke_token
+from app.security.tokens import lookup_valid_token, revoke_token
 from app.services.onboarding import actor_type_for_authenticated, member_to_detail_response
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
@@ -37,6 +37,7 @@ class OnboardingActivateRequest(BaseModel):
     """Payload containing a personal onboarding invite QR token."""
 
     token: str = Field(min_length=1, max_length=512)
+    device_name: str | None = Field(default=None, max_length=120)
 
     @field_validator("token")
     @classmethod
@@ -54,6 +55,9 @@ class OnboardingActivateResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_at: datetime
+    refresh_token: str
+    refresh_expires_at: datetime
+    device_id: str
     matrix_user_id: str
     matrix_homeserver_url: str
     joined_rooms: list[str]
@@ -151,15 +155,12 @@ async def activate_onboarding_invite(
             detail=f"Matrix provisioning failed ({exc.errcode or exc.status_code})",
         ) from exc
 
-    access_token, session_record = await create_auth_token(
+    pair = await issue_mobile_session_pair(
         session,
-        token_type=TokenType.SESSION,
-        expires_in=SESSION_TTL,
-        member_id=member.id,
-        metadata={
-            "auth_method": "invite_qr_activate",
-            "invite_token_id": str(token_record.id),
-        },
+        member=member,
+        device_name=payload.device_name,
+        auth_method="invite_qr_activate",
+        extra_metadata={"invite_token_id": str(token_record.id)},
     )
 
     await append_audit_log(
@@ -171,6 +172,7 @@ async def activate_onboarding_invite(
         metadata_diff={
             "matrix_user_id": report.matrix_user_id,
             "joined_rooms": list(report.joined_rooms),
+            "device_id": pair.device_id,
         },
     )
     await session.commit()
@@ -178,9 +180,12 @@ async def activate_onboarding_invite(
     reloaded = await _load_member_with_divisions(session, member.id)
     response.headers["Cache-Control"] = "no-store"
     return OnboardingActivateResponse(
-        access_token=access_token,
+        access_token=pair.access_token,
         token_type="bearer",
-        expires_at=session_record.expires_at,
+        expires_at=pair.access_expires_at,
+        refresh_token=pair.refresh_token,
+        refresh_expires_at=pair.refresh_expires_at,
+        device_id=pair.device_id,
         matrix_user_id=report.matrix_user_id,
         matrix_homeserver_url=matrix_client.homeserver_url,
         joined_rooms=report.joined_rooms,
