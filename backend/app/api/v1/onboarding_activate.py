@@ -60,6 +60,8 @@ class OnboardingActivateResponse(BaseModel):
     device_id: str
     matrix_user_id: str
     matrix_homeserver_url: str
+    matrix_access_token: str
+    matrix_device_id: str
     joined_rooms: list[str]
     power_level_updates: dict[str, int]
     member: MemberDetailResponse
@@ -148,6 +150,16 @@ async def activate_onboarding_invite(
             actor_id=str(member.id),
             actor_type=ActorType.USER,
         )
+        localpart = report.matrix_user_id.removeprefix("@").split(":", 1)[0]
+        device_label = (
+            payload.device_name.strip()
+            if isinstance(payload.device_name, str) and payload.device_name.strip()
+            else "VereinsDraht App"
+        )
+        matrix_login = await matrix_client.login_as_user(
+            localpart,
+            initial_device_display_name=device_label,
+        )
     except MatrixClientError as exc:
         await session.rollback()
         raise HTTPException(
@@ -160,7 +172,10 @@ async def activate_onboarding_invite(
         member=member,
         device_name=payload.device_name,
         auth_method="invite_qr_activate",
-        extra_metadata={"invite_token_id": str(token_record.id)},
+        extra_metadata={
+            "invite_token_id": str(token_record.id),
+            "matrix_device_id": matrix_login.device_id,
+        },
     )
 
     await append_audit_log(
@@ -171,6 +186,7 @@ async def activate_onboarding_invite(
         target_resource=f"member:{member.id}",
         metadata_diff={
             "matrix_user_id": report.matrix_user_id,
+            "matrix_device_id": matrix_login.device_id,
             "joined_rooms": list(report.joined_rooms),
             "device_id": pair.device_id,
         },
@@ -188,6 +204,8 @@ async def activate_onboarding_invite(
         device_id=pair.device_id,
         matrix_user_id=report.matrix_user_id,
         matrix_homeserver_url=matrix_client.homeserver_url,
+        matrix_access_token=matrix_login.access_token,
+        matrix_device_id=matrix_login.device_id,
         joined_rooms=report.joined_rooms,
         power_level_updates=report.power_level_updates,
         member=member_to_detail_response(reloaded or member),

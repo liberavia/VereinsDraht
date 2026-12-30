@@ -171,6 +171,23 @@ class FakeContinuwuityServer:
         if method == "POST" and path == "/_matrix/client/v3/register":
             return self._handle_register(parsed_body or {})
 
+        if method == "POST" and path == "/_matrix/client/v3/login":
+            identifier = (parsed_body or {}).get("identifier") or {}
+            localpart = identifier.get("user")
+            user_id = f"@{localpart}:{self.server_name}"
+            return self._json_response(
+                200,
+                {
+                    "user_id": user_id,
+                    "access_token": f"mat_e2e_tok_{localpart}",
+                    "device_id": "VDE2EDEV01",
+                    "home_server": self.server_name,
+                },
+            )
+
+        if method == "POST" and path == "/_matrix/client/v3/logout/all":
+            return self._json_response(200, {})
+
         profile_match = re.fullmatch(r"/_matrix/client/v3/profile/([^/]+)/displayname", path)
         if method == "PUT" and profile_match:
             user_id = unquote(profile_match.group(1))
