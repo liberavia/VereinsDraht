@@ -77,6 +77,12 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     description: 'Vereinsname, Farben, Logo sowie Impressum- und Datenschutz-Links pflegen.',
   },
   {
+    to: '/member-card-template',
+    label: 'Vereinsausweis',
+    minRole: 'board',
+    description: 'Layout und Felder des digitalen SD-JWT-Vereinsausweises konfigurieren.',
+  },
+  {
     to: '/system',
     label: 'System-Status',
     minRole: 'admin',

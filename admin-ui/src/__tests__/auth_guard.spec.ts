@@ -191,7 +191,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
 
     const { router } = await setupAuthenticatedRouter(boardUser, '/');
 
-    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/facility-issues', '/trainings', '/audit-logs', '/branding', '/about']) {
+    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/facility-issues', '/trainings', '/audit-logs', '/branding', '/member-card-template', '/about']) {
       await router.push(allowedPath);
       expect(router.currentRoute.value.path).toBe(allowedPath);
     }
