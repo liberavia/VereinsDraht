@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:vereinsdraht_app/app.dart';
 import 'package:vereinsdraht_app/core/theme/club_theme.dart';
@@ -36,7 +36,7 @@ void main() {
     });
   });
 
-  testWidgets('VereinsDrahtApp renders dynamic club branding title and welcome card', (
+  testWidgets('VereinsDrahtApp renders dynamic club branding title on onboarding screen', (
     tester,
   ) async {
     final controller = ClubThemeController(
@@ -48,8 +48,9 @@ void main() {
     );
 
     await tester.pumpWidget(VereinsDrahtApp(themeController: controller));
+    await tester.pumpAndSettle();
 
     expect(find.text('TSV Musterstadt'), findsOneWidget);
-    expect(find.text('Willkommen bei TSV Musterstadt'), findsOneWidget);
+    expect(find.text('Verein per QR-Code verbinden'), findsOneWidget);
   });
 }
