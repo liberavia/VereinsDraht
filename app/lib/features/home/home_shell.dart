@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_devices_screen.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_screen.dart';
 import '../chat/matrix_client.dart';
@@ -93,26 +94,7 @@ class _HomeShellState extends State<HomeShell> {
             subtitle: 'Dein offline-prüfbarer digitaler Vereinsausweis erscheint hier in Welle 5.',
           ),
       widget.accountTabBuilder?.call(context) ??
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Angemeldet als ${session?.displayName ?? 'Mitglied'}',
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const Key('home-logout-btn'),
-                    onPressed: widget.sessionController.logout,
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Abmelden'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          AccountDevicesScreen(sessionController: widget.sessionController),
     ];
 
     return Scaffold(
