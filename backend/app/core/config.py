@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     smtp_from: str = "noreply@verein.localhost"
     push_gateway_url: str | None = None
     push_app_id: str = "org.vereinsdraht.app"
+    club_ed25519_seed_hex: str | None = None
 
     @property
     def effective_admin_ui_url(self) -> str:
