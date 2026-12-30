@@ -883,6 +883,7 @@ async def test_invite_qr_and_deactivation_with_offboard_hook_unit() -> None:
         "after_status": "SUSPENDED",
         "reason": "Austritt zum Quartalsende",
         "revoked_tokens_count": 3,
+        "deleted_push_subscriptions_count": 0,
     }
     assert verify_audit_entries(session.audit_logs).valid is True
 
