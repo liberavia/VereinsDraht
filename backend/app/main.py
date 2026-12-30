@@ -13,6 +13,7 @@ from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.divisions import router as divisions_router
 from app.api.v1.facilities import router as facilities_router
+from app.api.v1.facility_issues import router as facility_issues_router
 from app.api.v1.members import router as members_router
 from app.api.v1.members_import import router as members_import_router
 from app.api.v1.onboarding_activate import router as onboarding_activate_router
@@ -64,6 +65,7 @@ app.include_router(onboarding_activate_router, prefix="/api/v1")
 app.include_router(members_import_router, prefix="/api/v1")
 app.include_router(members_router, prefix="/api/v1")
 app.include_router(facilities_router, prefix="/api/v1")
+app.include_router(facility_issues_router, prefix="/api/v1")
 app.include_router(trainings_router, prefix="/api/v1")
 app.include_router(settings_router, prefix="/api/v1")
 app.include_router(audit_logs_router, prefix="/api/v1")

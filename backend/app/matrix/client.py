@@ -288,6 +288,26 @@ class MatrixAppserviceClient:
         )
         return str(data.get("event_id", ""))
 
+    async def send_room_message(
+        self,
+        room_id: str,
+        body: str,
+        *,
+        txn_id: str,
+    ) -> str:
+        """Send a plain-text m.room.message event to a room as the AS bot."""
+        encoded_room_id = quote(room_id, safe="")
+        encoded_txn_id = quote(txn_id, safe="")
+        data = await self._request(
+            "PUT",
+            f"/_matrix/client/v3/rooms/{encoded_room_id}/send/m.room.message/{encoded_txn_id}",
+            json_body={
+                "msgtype": "m.text",
+                "body": body,
+            },
+        )
+        return str(data.get("event_id", ""))
+
     async def get_state_event(
         self,
         room_id: str,
