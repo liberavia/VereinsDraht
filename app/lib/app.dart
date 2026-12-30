@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/security/session_store.dart';
 import 'core/theme/club_theme.dart';
+import 'features/home/home_shell.dart';
 import 'features/onboarding/onboarding_controller.dart';
 import 'features/onboarding/onboarding_screen.dart';
 
@@ -101,41 +102,7 @@ class _VereinsDrahtAppState extends State<VereinsDrahtApp> {
         if (widget.authenticatedBuilder != null) {
           return widget.authenticatedBuilder!(context, controller);
         }
-        return _AuthenticatedHomePlaceholder(sessionController: controller);
+        return HomeShell(sessionController: controller);
     }
-  }
-}
-
-class _AuthenticatedHomePlaceholder extends StatelessWidget {
-  const _AuthenticatedHomePlaceholder({required this.sessionController});
-
-  final AppSessionController sessionController;
-
-  @override
-  Widget build(BuildContext context) {
-    final session = sessionController.session;
-    final branding = sessionController.themeController.branding;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(branding.clubName),
-        actions: [
-          IconButton(
-            key: const Key('home-logout-btn'),
-            tooltip: 'Abmelden',
-            onPressed: sessionController.logout,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Willkommen, ${session?.displayName ?? 'Mitglied'}!',
-            key: const Key('authenticated-welcome-text'),
-          ),
-        ),
-      ),
-    );
   }
 }
