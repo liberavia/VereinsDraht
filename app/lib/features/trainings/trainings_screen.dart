@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../issues/facility_issue_sheet.dart';
 import 'training_models.dart';
 import 'trainings_controller.dart';
 
@@ -162,6 +163,30 @@ class _TrainingsScreenState extends State<TrainingsScreen> {
                         'Anfahrt: ${facility.mapsUrl}',
                         style: textTheme.labelSmall?.copyWith(color: colorScheme.primary),
                       ),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      key: Key('training-report-issue-btn-${item.id}'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () async {
+                        final reported = await showFacilityIssueReportDialog(
+                          context,
+                          sessionController: widget.controller.sessionController,
+                          facility: facility,
+                        );
+                        if (reported && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Mangel wurde gemeldet und an den Hallenwart geleitet.'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.report_problem_outlined, size: 16),
+                      label: const Text('Mangel melden'),
+                    ),
                   ],
                 ),
               ),
