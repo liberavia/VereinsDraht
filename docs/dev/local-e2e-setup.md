@@ -98,6 +98,9 @@ backend/.venv/bin/python scripts/migrate.py
 
 # Deterministischer Demo-Datensatz ("TSV Musterstadt")
 backend/.venv/bin/python scripts/seed.py --reset
+
+# Einmaliger Continuwuity-Dev-Bootstrap (registriert Appservice idempotent)
+python3 scripts/bootstrap_dev_matrix.py
 ```
 
 Der Seeder [scripts/seed.py](../../scripts/seed.py) legt deterministisch an:
