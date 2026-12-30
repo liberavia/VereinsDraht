@@ -26,8 +26,14 @@ from app.models.audit_log import ActorType, AuditLog
 from app.models.auth_token import AuthToken, TokenType
 from app.models.division import Division, DivisionRole
 from app.models.member import Member, MemberDivision, MemberStatus
-from app.security.audit import verify_audit_chain
-from app.security.auth import build_magic_link_url, build_qr_login_payload
+from app.security.audit import verify_audit_chain, verify_audit_entries
+from app.security.auth import (
+    MOBILE_ACCESS_TTL,
+    MOBILE_REFRESH_TTL,
+    build_magic_link_url,
+    build_qr_login_payload,
+    issue_mobile_session_pair,
+)
 from app.security.rbac import (
     AuthenticatedMember,
     require_board_or_admin,
@@ -192,7 +198,9 @@ class _InMemoryAuthSession:
                 matches = [
                     t
                     for t in self.tokens
-                    if t.member_id == member_id and t.revoked_at is None
+                    if t.member_id == member_id
+                    and t.revoked_at is None
+                    and (token_type is None or t.token_type == token_type)
                 ]
                 return _FakeResult(scalars=matches)
 
@@ -951,3 +959,151 @@ async def test_live_postgres_auth_flows_and_rbac() -> None:
                 )
                 await cleanup_session.commit()
         await engine.dispose()
+
+
+async def test_mobile_refresh_token_rotation_replay_detection_and_devices_unit() -> None:
+    """Verify atomic refresh rotation, replay-theft family revocation, devices list & logout."""
+    div = _make_division("basketball", "Basketball")
+    member = _make_member(
+        display_name="Max Mobil",
+        email="max.mobil@verein.localhost",
+        divisions=[(div, DivisionRole.MEMBER)],
+    )
+    session = _InMemoryAuthSession(members=[member])
+
+    pair1 = await issue_mobile_session_pair(
+        session,  # type: ignore[arg-type]
+        member=member,
+        device_name="Pixel 9",
+        auth_method="invite_qr_activate",
+    )
+
+    test_app = _create_test_app()
+    test_app.dependency_overrides[get_db_session] = lambda: session
+    transport = httpx.ASGITransport(app=test_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # 1. Access token authenticates /me and /devices shows current mobile device
+        me_resp = await client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {pair1.access_token}"},
+        )
+        assert me_resp.status_code == 200
+
+        devices_resp = await client.get(
+            "/api/v1/auth/devices",
+            headers={"Authorization": f"Bearer {pair1.access_token}"},
+        )
+        assert devices_resp.status_code == 200
+        devices = devices_resp.json()
+        assert len(devices) == 1
+        assert devices[0]["device_id"] == pair1.device_id
+        assert devices[0]["device_name"] == "Pixel 9"
+        assert devices[0]["current"] is True
+
+        # 2. Rotate refresh token atomically -> fresh access & refresh pair
+        ref_resp = await client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": pair1.refresh_token},
+        )
+        assert ref_resp.status_code == 200
+        assert ref_resp.headers.get("cache-control") == "no-store"
+        ref_data = ref_resp.json()
+        assert ref_data["access_token"] != pair1.access_token
+        assert ref_data["refresh_token"] != pair1.refresh_token
+        assert ref_data["device_id"] == pair1.device_id
+        assert ref_data["expires_in"] == int(MOBILE_ACCESS_TTL.total_seconds())
+        assert ref_data["refresh_expires_in"] == int(MOBILE_REFRESH_TTL.total_seconds())
+
+        # New access token works
+        assert (
+            await client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {ref_data['access_token']}"},
+            )
+        ).status_code == 200
+
+        # 3. REPLAY DETECTION: re-submitting rotated pair1.refresh_token revokes entire family!
+        replay_resp = await client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": pair1.refresh_token},
+        )
+        assert replay_resp.status_code == 401
+
+        # Both the newly rotated access token AND refresh token are now revoked!
+        assert (
+            await client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {ref_data['access_token']}"},
+            )
+        ).status_code == 401
+        assert (
+            await client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": ref_data["refresh_token"]},
+            )
+        ).status_code == 401
+
+        # 4. Device revocation endpoint & logout family revocation
+        pair2 = await issue_mobile_session_pair(
+            session,  # type: ignore[arg-type]
+            member=member,
+            device_name="iPhone 16",
+        )
+        pair3 = await issue_mobile_session_pair(
+            session,  # type: ignore[arg-type]
+            member=member,
+            device_name="iPad Verein",
+        )
+
+        # Revoke pair3 via DELETE /devices/{device_id}
+        del_resp = await client.delete(
+            f"/api/v1/auth/devices/{pair3.device_id}",
+            headers={"Authorization": f"Bearer {pair2.access_token}"},
+        )
+        assert del_resp.status_code == 204
+        assert (
+            await client.delete(
+                f"/api/v1/auth/devices/{pair3.device_id}",
+                headers={"Authorization": f"Bearer {pair2.access_token}"},
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": pair3.refresh_token},
+            )
+        ).status_code == 401
+
+        # Logout on pair2 revokes pair2's refresh token too
+        logout_resp = await client.post(
+            "/api/v1/auth/logout",
+            headers={"Authorization": f"Bearer {pair2.access_token}"},
+        )
+        assert logout_resp.status_code == 204
+        assert (
+            await client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": pair2.refresh_token},
+            )
+        ).status_code == 401
+
+        # 5. Suspended member cannot refresh
+        pair4 = await issue_mobile_session_pair(
+            session,  # type: ignore[arg-type]
+            member=member,
+            device_name="Locked Phone",
+        )
+        member.status = MemberStatus.SUSPENDED
+        assert (
+            await client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": pair4.refresh_token},
+            )
+        ).status_code == 401
+
+    actions = [entry.action for entry in session.audit_logs]
+    assert "auth.token.refreshed" in actions
+    assert "auth.refresh.replay_detected" in actions
+    assert "auth.device.revoked" in actions
+    assert "auth.logout" in actions
+    assert verify_audit_entries(session.audit_logs).valid is True

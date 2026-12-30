@@ -17,6 +17,7 @@ class TokenType(StrEnum):
     """Supported authentication, onboarding, and session token types."""
 
     SESSION = "session"
+    REFRESH = "refresh"
     MAGIC_LINK = "magic_link"
     INVITE_QR = "invite_qr"
     JOIN_OTP = "join_otp"

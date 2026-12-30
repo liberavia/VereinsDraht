@@ -1236,8 +1236,11 @@ async def test_deactivate_member_endpoint_triggers_real_matrix_offboard_hook(
     ) as client:
         act_resp = await client.post("/api/v1/onboarding/activate", json={"token": invite_token})
         assert act_resp.status_code == 200
-        matrix_user_id = act_resp.json()["matrix_user_id"]
-        joined_rooms = act_resp.json()["joined_rooms"]
+        act_body = act_resp.json()
+        assert act_body["refresh_token"]
+        assert act_body["device_id"]
+        matrix_user_id = act_body["matrix_user_id"]
+        joined_rooms = act_body["joined_rooms"]
         assert len(joined_rooms) >= 4
         for room_id in joined_rooms:
             assert matrix_user_id in fake_matrix.rooms[room_id].members
@@ -1250,7 +1253,7 @@ async def test_deactivate_member_endpoint_triggers_real_matrix_offboard_hook(
         )
         assert deact_resp.status_code == 200
         assert deact_resp.json()["member"]["status"] == "LEFT"
-        assert deact_resp.json()["revoked_tokens_count"] == 1
+        assert deact_resp.json()["revoked_tokens_count"] == 2
 
     for room_id in joined_rooms:
         assert matrix_user_id not in fake_matrix.rooms[room_id].members
