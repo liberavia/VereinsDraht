@@ -14,6 +14,8 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.divisions import router as divisions_router
 from app.api.v1.facilities import router as facilities_router
 from app.api.v1.facility_issues import router as facility_issues_router
+from app.api.v1.member_cards import did_well_known_router
+from app.api.v1.member_cards import router as member_cards_router
 from app.api.v1.members import router as members_router
 from app.api.v1.members_import import router as members_import_router
 from app.api.v1.onboarding_activate import router as onboarding_activate_router
@@ -59,6 +61,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(well_known_router)
+app.include_router(did_well_known_router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(divisions_router, prefix="/api/v1")
 app.include_router(self_join_router, prefix="/api/v1")
@@ -67,6 +70,7 @@ app.include_router(members_import_router, prefix="/api/v1")
 app.include_router(members_router, prefix="/api/v1")
 app.include_router(facilities_router, prefix="/api/v1")
 app.include_router(facility_issues_router, prefix="/api/v1")
+app.include_router(member_cards_router, prefix="/api/v1")
 app.include_router(push_router, prefix="/api/v1")
 app.include_router(trainings_router, prefix="/api/v1")
 app.include_router(settings_router, prefix="/api/v1")
