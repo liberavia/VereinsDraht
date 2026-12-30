@@ -96,6 +96,35 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+  app-ci:
+    name: Flutter App (Analyze, Test & Web Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter 3.50.4 (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+
+      - name: Fetch Dart/Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter static analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test
+
+      - name: Build Web PWA bundle
+        run: flutter build web --release
+
   compose-validate:
     name: Compose Config Validation
     runs-on: ubuntu-latest
