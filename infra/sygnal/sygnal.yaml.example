@@ -1,0 +1,57 @@
+# ==============================================================================
+# VereinsDraht - Production Sygnal Push Gateway Configuration Template
+# Copy to infra/sygnal/sygnal.yaml and replace all placeholder secrets.
+# NEVER commit real FCM/APNs credentials!
+#
+# Datenschutz-Architektur (Zero-Payload Wake-Up):
+# - Continuwuity und das Companion-Backend senden ausschließlich opake
+#   Wake-Up-Signale (event_id, event_type, pushkey, unread count).
+# - Klartext-Inhalte (Namen, Chat-Nachrichten, Trainingsorte) verlassen den
+#   Vereinsserver NIEMALS über Google FCM oder Apple APNs.
+# ==============================================================================
+
+http:
+  bind_addresses:
+    # Nur im internen Docker/Podman-Netzwerk bzw. auf Localhost lauschen!
+    - "0.0.0.0"
+  port: 5000
+
+log:
+  setup:
+    version: 1
+    formatters:
+      normal:
+        format: "%(asctime)s [%(process)d] %(levelname)-5s %(name)s %(message)s"
+    handlers:
+      stdout:
+        class: logging.StreamHandler
+        formatter: normal
+    root:
+      handlers: [stdout]
+      level: INFO
+
+apps:
+  # Android (Firebase Cloud Messaging HTTP v1 - inhaltsleerer Wake-Up-Data-Push)
+  org.vereinsdraht.app.android:
+    type: gcm
+    api_version: v1
+    project_id: "replace-with-club-fcm-project-id"
+    service_account_file: "/secrets/fcm-service-account.json"
+    # Wichtig: Keine Klartext-Notification-Blöcke über FCM ausliefern;
+    # die Flutter-App holt Event-Details nach dem Aufwachen verschlüsselt vom Vereinsserver.
+    default_payload: {}
+
+  # iOS (Apple Push Notification Service - silent/mutable-content wake-up)
+  org.vereinsdraht.app.ios:
+    type: apns
+    platform: production
+    keyfile: "/secrets/AuthKey_REPLACE_ME.p8"
+    key_id: "REPLACE_KEY_ID"
+    team_id: "REPLACE_TEAM_ID"
+    topic: "org.vereinsdraht.app"
+    # mutable-content: 1 erlaubt der iOS Notification Service Extension,
+    # den eigentlichen Text erst lokal nach Abruf vom Vereinsserver zu rendern.
+    default_payload:
+      aps:
+        mutable-content: 1
+        content-available: 1
