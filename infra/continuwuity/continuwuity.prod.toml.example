@@ -1,0 +1,38 @@
+# ==============================================================================
+# VereinsDraht - Continuwuity Matrix Homeserver Configuration (Production)
+#
+# Copy this file to `infra/continuwuity/continuwuity.prod.toml` and replace
+# `server_name` with your club's Matrix domain before starting the stack.
+# Mounted into the container at: /etc/continuwuity/continuwuity.toml
+#
+# Appservice Registration:
+#   Register the VereinsDraht Application Service dynamically via Continuwuity's
+#   Matrix Admin Room (`!admin appservices register`) rather than a static YAML
+#   entry in this file.
+# ==============================================================================
+
+[global]
+# Production Matrix homeserver domain (must match CLUB_DOMAIN / CONTINUWUITY_SERVER_NAME)
+server_name = "verein.example.org"
+
+# RocksDB persistent storage directory (backed by named volume continuwuity_data)
+database_path = "/var/lib/continuwuity"
+
+# Listen on all interfaces inside the container; published only on 127.0.0.1:8008
+address = ["0.0.0.0"]
+port = [6167]
+
+# CRITICAL SECURITY SETTING: Public Matrix registration MUST remain disabled.
+# Accounts are provisioned exclusively via VereinsDraht admin invite workflows.
+allow_registration = false
+
+# Federation is disabled by default for an isolated club homeserver.
+# Set to `true` only if you intentionally want federation with external Matrix
+# servers (requires proper DNS/well-known SRV delegation on port 8448 or 443).
+allow_federation = false
+
+# Enable End-to-End Encryption (required for Hybrid-E2EE #team-chat & 1:1 DMs)
+allow_encryption = true
+
+# Maximum HTTP request/media upload size in bytes (20 MB)
+max_request_size = 20000000

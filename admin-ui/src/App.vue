@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { RouterView } from 'vue-router';
+import { computed, onMounted } from 'vue';
+import { RouterView, useRoute } from 'vue-router';
 import { useBrandingStore } from './stores/branding';
 
+const route = useRoute();
 const brandingStore = useBrandingStore();
+
+const showDefaultShell = computed(
+  () => !route.matched.some((record) => record.meta.adminShell || record.meta.standalone),
+);
 
 onMounted(() => {
   void brandingStore.loadBranding();
@@ -11,7 +16,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+  <div v-if="showDefaultShell" class="flex min-h-screen flex-col bg-slate-50 text-slate-900">
     <header class="bg-[var(--brand-primary)] text-white shadow-sm">
       <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <div class="flex items-center gap-3">
@@ -74,4 +79,5 @@ onMounted(() => {
       </div>
     </footer>
   </div>
+  <RouterView v-else />
 </template>

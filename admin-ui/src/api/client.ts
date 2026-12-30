@@ -19,32 +19,46 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiFetchOptions extends RequestInit {
+  token?: string | null;
+}
+
 /**
  * Typed fetch wrapper for backend API and well-known endpoints.
  */
-export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers);
+export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { token, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers);
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }
   if (
-    options.body !== undefined &&
-    !(options.body instanceof FormData) &&
+    fetchOptions.body !== undefined &&
+    !(fetchOptions.body instanceof FormData) &&
     !headers.has('Content-Type')
   ) {
     headers.set('Content-Type', 'application/json');
   }
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
 
   const response = await fetch(url, {
-    ...options,
+    ...fetchOptions,
     headers,
   });
 
   if (!response.ok) {
-    throw new ApiError(
-      `Request to ${url} failed with status ${response.status}`,
-      response.status,
-    );
+    let message = `Request to ${url} failed with status ${response.status}`;
+    try {
+      const errorBody = (await response.json()) as { detail?: unknown };
+      if (typeof errorBody?.detail === 'string' && errorBody.detail.trim()) {
+        message = errorBody.detail;
+      }
+    } catch {
+      // Ignore non-JSON error responses
+    }
+    throw new ApiError(message, response.status);
   }
 
   if (response.status === 204) {

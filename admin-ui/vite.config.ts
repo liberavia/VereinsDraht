@@ -10,7 +10,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['favicon.svg'],
       manifest: {
         name: 'VereinsDraht Admin',
         short_name: 'VereinsDraht',
@@ -22,7 +22,7 @@ export default defineConfig({
         background_color: '#ffffff',
         icons: [
           {
-            src: '/admin/icon.svg',
+            src: '/admin/favicon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
@@ -38,6 +38,10 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/.well-known': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/healthz': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },

@@ -1,0 +1,85 @@
+name: Security & SBOM
+
+on:
+  push:
+    branches:
+      - main
+      - "milestone/**"
+  pull_request:
+  schedule:
+    # Weekly scan every Monday at 04:00 UTC
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom-and-audit-backend:
+    name: Backend SBOM & CVE Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install cyclonedx-bom and pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          pip install cyclonedx-bom pip-audit
+
+      - name: Generate CycloneDX SBOM for backend
+        run: >-
+          cyclonedx-py requirements backend/requirements.lock
+          --output-format JSON
+          --output-file sbom-backend.cdx.json
+
+      - name: Run pip-audit against locked backend dependencies
+        run: pip-audit -r backend/requirements.lock --no-deps --disable-pip
+
+      - name: Upload backend SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-backend
+          path: sbom-backend.cdx.json
+          retention-days: 30
+
+  sbom-and-audit-admin-ui:
+    name: Admin UI SBOM & CVE Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-ui
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: admin-ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate CycloneDX SBOM for admin-ui
+        run: >-
+          npx --yes @cyclonedx/cyclonedx-npm
+          --output-file sbom-admin-ui.cdx.json
+          --output-format JSON
+
+      - name: Run npm audit (high+ severity)
+        run: npm audit --audit-level=high
+
+      - name: Upload admin-ui SBOM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-admin-ui
+          path: admin-ui/sbom-admin-ui.cdx.json
+          retention-days: 30

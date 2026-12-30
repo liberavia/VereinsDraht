@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "milestone/**"
+  pull_request:
+    branches:
+      - main
+      - "milestone/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend (Lint & Test)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.2-alpine
+        env:
+          POSTGRES_DB: vereinsdraht
+          POSTGRES_USER: vereinsdraht
+          POSTGRES_PASSWORD: change-me-dev-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U vereinsdraht -d vereinsdraht"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Create virtualenv and install hash-pinned dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+
+      - name: Run Ruff linter
+        run: .venv/bin/ruff check .
+
+      - name: Run Pytest suite
+        env:
+          APP_ENV: test
+          APP_SECRET_KEY: change-me-dev-secret-key-min-32-chars
+          POSTGRES_DB: vereinsdraht
+          POSTGRES_USER: vereinsdraht
+          POSTGRES_PASSWORD: change-me-dev-postgres-password
+          DATABASE_URL: postgresql+asyncpg://vereinsdraht:change-me-dev-postgres-password@localhost:5432/vereinsdraht
+        run: .venv/bin/pytest
+
+  admin-ui:
+    name: Admin UI (Typecheck, Test & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-ui
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: admin-ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm run test -- --run
+
+      - name: Build production bundle
+        run: npm run build
+
+  compose-validate:
+    name: Compose Config Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate present Docker Compose files
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+          found=0
+          for file in docker-compose.dev.yml docker-compose.yml; do
+            if [ -f "$file" ]; then
+              echo "Validating $file..."
+              docker compose -f "$file" config --quiet
+              found=1
+            else
+              echo "Skipping $file (not present yet)."
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No compose files present; skipping validation cleanly."
+          fi

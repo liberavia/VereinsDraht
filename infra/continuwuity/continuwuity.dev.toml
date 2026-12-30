@@ -1,0 +1,34 @@
+# ==============================================================================
+# VereinsDraht - Continuwuity Matrix Homeserver Configuration (Local Dev)
+#
+# Mounted into the container at: /etc/continuwuity/continuwuity.toml
+#
+# Appservice Registration:
+#   Continuwuity registers Application Services dynamically via its Matrix Admin
+#   Room rather than reading a static appservice YAML list from this TOML file.
+#   After creating the initial local admin account and joining the admin room:
+#     1. Run `!admin appservices register` and paste the contents of
+#        `infra/continuwuity/appservice-registration.dev.yaml` in a YAML code block.
+#     2. Verify registration with `!admin appservices list`.
+# ==============================================================================
+
+[global]
+# Local Matrix homeserver name (matches CLUB_DOMAIN / CONTINUWUITY_SERVER_NAME)
+server_name = "verein.localhost"
+
+# RocksDB persistent storage directory (backed by named volume continuwuity_dev_data)
+database_path = "/var/lib/continuwuity"
+
+# Listen on all interfaces inside the container on the default Continuwuity port
+address = ["0.0.0.0"]
+port = [6167]
+
+# CRITICAL SECURITY SETTING: Public Matrix registration MUST remain disabled.
+# Accounts are provisioned exclusively via VereinsDraht admin invite workflows.
+allow_registration = false
+
+# Isolate local development homeserver from external Matrix federation
+allow_federation = false
+
+# Enable End-to-End Encryption (required for Hybrid-E2EE #team-chat & 1:1 DMs)
+allow_encryption = true

@@ -1,0 +1,114 @@
+# ==============================================================================
+# VereinsDraht - Production Self-Hosting Compose Stack
+# Compatible with both rootless `podman compose` and `docker compose` (OCI spec).
+#
+# Prerequisites:
+#   1. cp .env.example .env   (replace all secrets, set CLUB_DOMAIN / SMTP_*)
+#   2. cp infra/continuwuity/continuwuity.prod.toml.example \
+#         infra/continuwuity/continuwuity.prod.toml
+#      (set server_name to your club's Matrix domain)
+#   3. Place a TLS reverse proxy (Caddy / Nginx) in front of 127.0.0.1:8000
+#      and 127.0.0.1:8008.
+# ==============================================================================
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17.2-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vereinsdraht}
+      POSTGRES_USER: ${POSTGRES_USER:-vereinsdraht}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+    # No host port exposed externally: database is reachable only on vereinsdraht_prod.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vereinsdraht} -d ${POSTGRES_DB:-vereinsdraht}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vereinsdraht_prod
+
+  continuwuity:
+    image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CONTINUWUITY_CONFIG: /etc/continuwuity/continuwuity.toml
+    ports:
+      # Localhost-only binding for TLS termination via Caddy / Nginx reverse proxy
+      - "127.0.0.1:8008:6167"
+    volumes:
+      - ./infra/continuwuity/continuwuity.prod.toml:/etc/continuwuity/continuwuity.toml:ro
+      - continuwuity_data:/var/lib/continuwuity
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:6167/_matrix/client/versions"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - vereinsdraht_prod
+
+  companion-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      # Localhost-only binding for TLS termination via Caddy / Nginx reverse proxy
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backups:/app/backups
+    environment:
+      CLUB_DOMAIN: ${CLUB_DOMAIN:-verein.example.org}
+      CLUB_NAME: ${CLUB_NAME:-TSV Musterstadt}
+      APP_ENV: production
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY must be set in .env}
+      ADMIN_UI_URL: ${ADMIN_UI_URL:-https://verein.example.org/admin}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vereinsdraht}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-vereinsdraht}
+      BACKUP_DIR: /app/backups
+      CONTINUWUITY_SERVER_NAME: ${CONTINUWUITY_SERVER_NAME:-verein.example.org}
+      CONTINUWUITY_URL: http://continuwuity:6167
+      APPSERVICE_ID: ${APPSERVICE_ID:-vereinsdraht}
+      APPSERVICE_AS_TOKEN: ${APPSERVICE_AS_TOKEN:?APPSERVICE_AS_TOKEN must be set in .env}
+      APPSERVICE_HS_TOKEN: ${APPSERVICE_HS_TOKEN:?APPSERVICE_HS_TOKEN must be set in .env}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-noreply@verein.example.org}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      continuwuity:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vereinsdraht_prod
+
+volumes:
+  postgres_data:
+  continuwuity_data:
+
+networks:
+  vereinsdraht_prod:
+    driver: bridge
