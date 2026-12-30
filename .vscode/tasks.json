@@ -31,6 +31,12 @@
       "problemMatcher": []
     },
     {
+      "label": "Whitelabel: Apply Demo-Verein Branding",
+      "type": "shell",
+      "command": "python3 scripts/apply_branding.py --apply",
+      "problemMatcher": []
+    },
+    {
       "label": "Test: Run Full E2E Suite",
       "type": "shell",
       "command": "cd backend && .venv/bin/ruff check . && .venv/bin/pytest && cd ../admin-ui && npm run typecheck && npm run test -- --run && npm run build",

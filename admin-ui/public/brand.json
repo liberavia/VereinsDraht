@@ -1,0 +1,11 @@
+{
+  "club_name": "TSV Musterstadt",
+  "short_name": "TSV Musterstadt",
+  "bundle_id": "org.vereinsdraht.demo",
+  "deep_link_scheme": "vereinsdraht",
+  "server_domain": "verein.localhost",
+  "server_url": "https://verein.localhost",
+  "primary_color": "#1E40AF",
+  "secondary_color": "#0F172A",
+  "background_color": "#FFFFFF"
+}

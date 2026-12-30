@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vereinsdraht.org/schemas/brand.schema.json",
+  "title": "VereinsDraht Whitelabel Brand Configuration",
+  "description": "Centralized, merge-friendly whitelabel configuration for club forks.",
+  "type": "object",
+  "required": [
+    "club_name",
+    "short_name",
+    "bundle_id",
+    "deep_link_scheme",
+    "server_domain",
+    "server_url",
+    "primary_color",
+    "secondary_color",
+    "background_color"
+  ],
+  "properties": {
+    "club_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "short_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "bundle_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "deep_link_scheme": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]{1,31}$"
+    },
+    "server_domain": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 253
+    },
+    "server_url": {
+      "type": "string",
+      "pattern": "^https?://.+"
+    },
+    "primary_color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "secondary_color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "background_color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "logo_svg": {
+      "type": "string",
+      "description": "Relative path from whitelabel/ to the club SVG logo."
+    }
+  },
+  "additionalProperties": false
+}
