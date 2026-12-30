@@ -497,6 +497,18 @@ async def offboard_member_matrix(
             },
         )
 
+    matrix_sessions_revoked = False
+    try:
+        await client.logout_all_devices(matrix_user_id)
+        matrix_sessions_revoked = True
+    except MatrixClientError as exc:
+        logger.warning(
+            "Best-effort Matrix logout/all failed for %s (status=%s, errcode=%s)",
+            matrix_user_id,
+            exc.status_code,
+            exc.errcode,
+        )
+
     await append_audit_log(
         session,
         actor_id=actor_id,
@@ -508,6 +520,7 @@ async def offboard_member_matrix(
             "kicked_rooms": list(kicked_rooms),
             "skipped_rooms": list(skipped_rooms),
             "revoked_tokens_count": revoked_count,
+            "matrix_sessions_revoked": matrix_sessions_revoked,
             "reason": reason,
         },
     )

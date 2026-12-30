@@ -1,9 +1,19 @@
 """Async Matrix Client-Server API v3 client for the VereinsDraht Application Service."""
 
+from dataclasses import dataclass
 from typing import Any, Self
 from urllib.parse import quote
 
 import httpx
+
+
+@dataclass(frozen=True, slots=True)
+class MatrixLoginResult:
+    """Matrix Client-Server session credentials issued for a virtual user."""
+
+    user_id: str
+    access_token: str
+    device_id: str
 
 
 class MatrixClientError(Exception):
@@ -157,6 +167,56 @@ class MatrixAppserviceClient:
             )
 
         return user_id
+
+    async def login_as_user(
+        self,
+        localpart: str,
+        *,
+        initial_device_display_name: str = "VereinsDraht App",
+    ) -> MatrixLoginResult:
+        """Issue a passwordless Matrix client session via m.login.application_service."""
+        user_id = f"@{localpart}:{self.server_name}"
+        data = await self._request(
+            "POST",
+            "/_matrix/client/v3/login",
+            json_body={
+                "type": "m.login.application_service",
+                "identifier": {
+                    "type": "m.id.user",
+                    "user": localpart,
+                },
+                "initial_device_display_name": initial_device_display_name,
+            },
+            as_user_id=user_id,
+        )
+        access_token = data.get("access_token")
+        device_id = data.get("device_id")
+        returned_user_id = data.get("user_id") or user_id
+        if (
+            not isinstance(access_token, str)
+            or not access_token
+            or not isinstance(device_id, str)
+            or not device_id
+        ):
+            raise MatrixClientError(
+                status_code=502,
+                errcode="M_INVALID_RESPONSE",
+                message="Homeserver login response omitted access_token or device_id",
+            )
+        return MatrixLoginResult(
+            user_id=str(returned_user_id),
+            access_token=access_token,
+            device_id=device_id,
+        )
+
+    async def logout_all_devices(self, user_id: str) -> None:
+        """Invalidate all Matrix client sessions/devices for a virtual user."""
+        await self._request(
+            "POST",
+            "/_matrix/client/v3/logout/all",
+            json_body={},
+            as_user_id=user_id,
+        )
 
     async def resolve_room_alias(self, room_alias: str) -> str | None:
         """Resolve a room alias to a room ID, or return None if not found."""

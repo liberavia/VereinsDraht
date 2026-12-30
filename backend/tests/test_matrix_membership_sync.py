@@ -98,6 +98,8 @@ class FakeContinuwuityServer:
         self._event_counter = 0
         self.kick_error_overrides: dict[str, tuple[int, str, str]] = {}
         self.kick_order: list[str] = []
+        self._login_counter = 0
+        self.logged_out_users: list[str] = []
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self._handle)
@@ -136,6 +138,13 @@ class FakeContinuwuityServer:
 
         if method == "POST" and path == "/_matrix/client/v3/register":
             return self._handle_register(parsed_body or {})
+
+        if method == "POST" and path == "/_matrix/client/v3/login":
+            return self._handle_login(parsed_body or {})
+
+        if method == "POST" and path == "/_matrix/client/v3/logout/all":
+            self.logged_out_users.append(request.url.params["user_id"])
+            return self._json_response(200, {})
 
         profile_match = re.fullmatch(r"/_matrix/client/v3/profile/([^/]+)/displayname", path)
         if method == "PUT" and profile_match:
@@ -211,6 +220,36 @@ class FakeContinuwuityServer:
             )
         self.users[user_id] = {"displayname": None}
         return self._json_response(200, {"user_id": user_id})
+
+    def _handle_login(self, body: dict[str, Any]) -> httpx.Response:
+        if body.get("type") != "m.login.application_service":
+            return self._json_response(
+                400,
+                {"errcode": "M_UNKNOWN", "error": "Expected m.login.application_service"},
+            )
+        identifier = body.get("identifier") or {}
+        localpart = identifier.get("user")
+        if not isinstance(localpart, str) or not localpart:
+            return self._json_response(
+                400,
+                {"errcode": "M_INVALID_USERNAME", "error": "Missing identifier.user"},
+            )
+        user_id = f"@{localpart}:{self.server_name}"
+        if user_id not in self.users:
+            return self._json_response(
+                403,
+                {"errcode": "M_FORBIDDEN", "error": "Unknown user"},
+            )
+        self._login_counter += 1
+        return self._json_response(
+            200,
+            {
+                "user_id": user_id,
+                "access_token": f"mat_secret_tok_{self._login_counter}",
+                "device_id": f"VDDEV{self._login_counter:04d}",
+                "home_server": self.server_name,
+            },
+        )
 
     def _handle_create_room(
         self,
@@ -563,9 +602,20 @@ async def test_activate_onboarding_invite_happy_path_and_replay_rejection(
     assert re.fullmatch(r"^@vd_lisa_mueller_[0-9a-f]{8}:verein\.localhost$", matrix_user_id)
     assert body["token_type"] == "bearer"
     assert body["access_token"]
+    assert body["refresh_token"]
+    assert body["device_id"]
     assert body["matrix_homeserver_url"] == HOMESERVER_URL
+    assert body["matrix_access_token"].startswith("mat_secret_tok_")
+    assert body["matrix_device_id"].startswith("VDDEV")
     assert body["member"]["id"] == str(member.id)
     assert body["member"]["matrix_user_id"] == matrix_user_id
+
+    # Verify raw Matrix & refresh tokens are NEVER persisted in AuditLog entries
+    audit_rows = (await db_session.execute(select(AuditLog))).scalars().all()
+    serialized_audits = json.dumps([row.metadata_diff for row in audit_rows])
+    assert body["matrix_access_token"] not in serialized_audits
+    assert body["refresh_token"] not in serialized_audits
+    assert body["access_token"] not in serialized_audits
 
     # Verify Matrix user registration and display name
     assert matrix_user_id in fake_matrix.users
@@ -1254,6 +1304,7 @@ async def test_deactivate_member_endpoint_triggers_real_matrix_offboard_hook(
         assert deact_resp.status_code == 200
         assert deact_resp.json()["member"]["status"] == "LEFT"
         assert deact_resp.json()["revoked_tokens_count"] == 2
+        assert matrix_user_id in fake_matrix.logged_out_users
 
     for room_id in joined_rooms:
         assert matrix_user_id not in fake_matrix.rooms[room_id].members
