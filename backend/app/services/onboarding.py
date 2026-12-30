@@ -32,6 +32,7 @@ from app.security.audit import append_audit_log
 from app.security.rbac import AuthenticatedMember, get_current_member
 from app.security.tokens import create_auth_token, revoke_all_member_tokens
 from app.services.mailer import MailerProtocol
+from app.services.push_dispatcher import delete_member_push_subscriptions
 
 INVITE_QR_TTL = timedelta(days=7)
 
@@ -219,6 +220,7 @@ async def deactivate_member(
         actor_type=actor_type,
         reason=reason or target_status.value,
     )
+    deleted_push_subscriptions = await delete_member_push_subscriptions(session, member.id)
 
     if offboard_hook is not None:
         await offboard_hook(member)
@@ -234,6 +236,7 @@ async def deactivate_member(
             "after_status": target_status.value,
             "reason": reason,
             "revoked_tokens_count": revoked_count,
+            "deleted_push_subscriptions_count": deleted_push_subscriptions,
         },
     )
     await session.flush()

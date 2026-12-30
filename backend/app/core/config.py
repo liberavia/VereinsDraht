@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_from: str = "noreply@verein.localhost"
+    push_gateway_url: str | None = None
+    push_app_id: str = "org.vereinsdraht.app"
 
     @property
     def effective_admin_ui_url(self) -> str:
