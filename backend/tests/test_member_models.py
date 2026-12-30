@@ -67,6 +67,7 @@ def test_enum_values() -> None:
     ]
     assert [t.value for t in TokenType] == [
         "session",
+        "refresh",
         "magic_link",
         "invite_qr",
         "join_otp",
