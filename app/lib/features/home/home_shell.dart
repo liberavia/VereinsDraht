@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/chat_controller.dart';
+import '../chat/chat_screen.dart';
+import '../chat/matrix_client.dart';
 import '../onboarding/onboarding_controller.dart';
 import '../trainings/trainings_controller.dart';
 import '../trainings/trainings_screen.dart';
@@ -10,6 +13,7 @@ class HomeShell extends StatefulWidget {
     super.key,
     required this.sessionController,
     this.trainingsController,
+    this.chatController,
     this.chatTabBuilder,
     this.idCardTabBuilder,
     this.accountTabBuilder,
@@ -17,6 +21,7 @@ class HomeShell extends StatefulWidget {
 
   final AppSessionController sessionController;
   final TrainingsController? trainingsController;
+  final ChatController? chatController;
   final WidgetBuilder? chatTabBuilder;
   final WidgetBuilder? idCardTabBuilder;
   final WidgetBuilder? accountTabBuilder;
@@ -29,6 +34,8 @@ class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
   late final TrainingsController _trainingsController;
   late final bool _ownsTrainingsController;
+  late final ChatController _chatController;
+  late final bool _ownsChatController;
 
   @override
   void initState() {
@@ -36,12 +43,38 @@ class _HomeShellState extends State<HomeShell> {
     _ownsTrainingsController = widget.trainingsController == null;
     _trainingsController = widget.trainingsController ??
         TrainingsController(sessionController: widget.sessionController);
+
+    _ownsChatController = widget.chatController == null;
+    if (widget.chatController != null) {
+      _chatController = widget.chatController!;
+    } else {
+      final session = widget.sessionController.session;
+      final hasMatrix = session != null &&
+          session.matrixHomeserverUrl != null &&
+          session.matrixAccessToken != null &&
+          session.matrixUserId != null &&
+          session.matrixDeviceId != null;
+      _chatController = ChatController(
+        matrixClient: hasMatrix
+            ? MatrixSessionClient(
+                homeserverUrl: session.matrixHomeserverUrl!,
+                accessToken: session.matrixAccessToken!,
+                userId: session.matrixUserId!,
+                deviceId: session.matrixDeviceId!,
+              )
+            : null,
+      );
+    }
   }
 
   @override
   void dispose() {
     if (_ownsTrainingsController) {
       _trainingsController.dispose();
+    }
+    if (_ownsChatController) {
+      _chatController.matrixClient?.close();
+      _chatController.dispose();
     }
     super.dispose();
   }
@@ -53,11 +86,7 @@ class _HomeShellState extends State<HomeShell> {
 
     final tabs = <Widget>[
       TrainingsScreen(controller: _trainingsController),
-      widget.chatTabBuilder?.call(context) ??
-          const _SectionPlaceholder(
-            title: 'Vereins-Chat',
-            subtitle: 'Team-Chats & Ankündigungen werden im nächsten Schritt angebunden.',
-          ),
+      widget.chatTabBuilder?.call(context) ?? MatrixChatScreen(controller: _chatController),
       widget.idCardTabBuilder?.call(context) ??
           const _SectionPlaceholder(
             title: 'Vereinsausweis',
