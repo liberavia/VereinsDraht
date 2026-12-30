@@ -14,6 +14,7 @@ import BrandingSettingsView from '../views/BrandingSettingsView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import DivisionsView from '../views/DivisionsView.vue';
 import FacilitiesView from '../views/FacilitiesView.vue';
+import FacilityIssuesView from '../views/FacilityIssuesView.vue';
 import LoginView from '../views/LoginView.vue';
 import MembersView from '../views/MembersView.vue';
 import SystemStatusView from '../views/SystemStatusView.vue';
@@ -103,6 +104,17 @@ export const routes: RouteRecordRaw[] = [
           minRole: 'coach',
           title: 'Sportstätten',
           description: 'Sportstätten, Trainingsorte und Auslastung im Blick behalten.',
+        },
+      },
+      {
+        path: 'facility-issues',
+        name: 'facility-issues',
+        component: FacilityIssuesView,
+        meta: {
+          requiresAuth: true,
+          minRole: 'coach',
+          title: 'Mängelmelder',
+          description: 'Schäden und Mängel an Sportstätten erfassen und ans Sportamt melden.',
         },
       },
       {

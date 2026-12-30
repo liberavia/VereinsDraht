@@ -53,6 +53,12 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     description: 'Sportstätten, Trainingsorte und Auslastung im Blick behalten.',
   },
   {
+    to: '/facility-issues',
+    label: 'Mängelmelder',
+    minRole: 'coach',
+    description: 'Schäden und Mängel an Sportstätten erfassen und ans Sportamt melden.',
+  },
+  {
     to: '/trainings',
     label: 'Trainings & Zu-/Absagen',
     minRole: 'coach',

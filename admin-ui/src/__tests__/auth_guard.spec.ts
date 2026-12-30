@@ -109,7 +109,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     await flushPromises();
 
     // Allowed routes
-    for (const path of ['/', '/members', '/facilities', '/trainings']) {
+    for (const path of ['/', '/members', '/facilities', '/facility-issues', '/trainings']) {
       await router.push(path);
       expect(router.currentRoute.value.path).toBe(path);
     }
@@ -121,12 +121,13 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
       expect(router.currentRoute.value.query.denied).toBe('1');
     }
 
-    // Sidebar renders only coach-allowed items (5 items incl. About)
+    // Sidebar renders only coach-allowed items (6 items incl. Mängelmelder & About)
     const navLinks = wrapper.findAll('[data-testid="admin-nav-link"]');
     expect(navLinks.map((node) => node.text())).toEqual([
       'Dashboard',
       'Mitglieder & Onboarding',
       'Sportstätten',
+      'Mängelmelder',
       'Trainings & Zu-/Absagen',
       'Über VereinsDraht',
     ]);
@@ -155,7 +156,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     await flushPromises();
 
     // Allowed division-scoped routes
-    for (const path of ['/', '/members', '/facilities', '/trainings', '/about']) {
+    for (const path of ['/', '/members', '/facilities', '/facility-issues', '/trainings', '/about']) {
       await router.push(path);
       expect(router.currentRoute.value.path).toBe(path);
     }
@@ -190,7 +191,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
 
     const { router } = await setupAuthenticatedRouter(boardUser, '/');
 
-    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/trainings', '/audit-logs', '/branding', '/about']) {
+    for (const allowedPath of ['/', '/members', '/divisions', '/facilities', '/facility-issues', '/trainings', '/audit-logs', '/branding', '/about']) {
       await router.push(allowedPath);
       expect(router.currentRoute.value.path).toBe(allowedPath);
     }
@@ -200,7 +201,7 @@ describe('Admin-UI Auth & RBAC Navigation', () => {
     expect(router.currentRoute.value.query.denied).toBe('1');
   });
 
-  it('grants system admin access to /system and all routes and renders all 8 nav items', async () => {
+  it('grants system admin access to /system and all routes and renders all nav items', async () => {
     const adminUser = makeUser({
       display_name: 'Admin Alex',
       is_system_admin: true,
