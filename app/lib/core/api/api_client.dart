@@ -291,6 +291,73 @@ class VereinsDrahtApiClient {
     return updated;
   }
 
+  /// Register an anonymous pushkey for zero-payload wake-up notifications (#54/#55).
+  Future<StoredSession> registerPushSubscription({
+    required StoredSession session,
+    required String pushkey,
+    String appId = 'org.vereinsdraht.app',
+    String platform = 'fcm',
+    String? deviceLabel,
+  }) async {
+    final (_, updated) = await sendAuthenticated(
+      session: session,
+      method: 'POST',
+      path: '/api/v1/push/subscriptions',
+      jsonBody: {
+        'pushkey': pushkey,
+        'app_id': appId,
+        'platform': platform,
+        if (deviceLabel != null && deviceLabel.isNotEmpty) 'device_label': deviceLabel,
+      },
+    );
+    return updated;
+  }
+
+  /// Remove a previously registered anonymous pushkey.
+  Future<StoredSession> unregisterPushSubscription({
+    required StoredSession session,
+    required String pushkey,
+  }) async {
+    final (_, updated) = await sendAuthenticated(
+      session: session,
+      method: 'DELETE',
+      path: '/api/v1/push/subscriptions/${Uri.encodeComponent(pushkey)}',
+    );
+    return updated;
+  }
+
+  /// Resolve an opaque wake-up event_id directly from the club server over TLS.
+  Future<(Map<String, dynamic>, StoredSession)> fetchPushEvent({
+    required StoredSession session,
+    required String eventId,
+  }) async {
+    final (resp, updated) = await sendAuthenticated(
+      session: session,
+      method: 'GET',
+      path: '/api/v1/push/events/${Uri.encodeComponent(eventId)}',
+    );
+    return (_decodeJsonMap(resp), updated);
+  }
+
+  /// Submit a training RSVP (`YES`, `NO`, or `MAYBE`) directly from the app or notification action.
+  Future<StoredSession> submitTrainingRsvp({
+    required StoredSession session,
+    required String trainingSessionId,
+    required String rsvpStatus,
+    String? note,
+  }) async {
+    final (_, updated) = await sendAuthenticated(
+      session: session,
+      method: 'POST',
+      path: '/api/v1/trainings/sessions/${Uri.encodeComponent(trainingSessionId)}/rsvp',
+      jsonBody: {
+        'status': rsvpStatus,
+        if (note != null && note.isNotEmpty) 'note': note,
+      },
+    );
+    return updated;
+  }
+
   /// Log out the current device session and its refresh token family.
   Future<void> logout(StoredSession session) async {
     try {
