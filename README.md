@@ -107,6 +107,7 @@ Einstiegsportal: **[docs/index.md](./docs/index.md)**
 * [Wake-Up-Push & Digitaler Vereinsausweis](./docs/dev/push-und-ausweis.md) – Zero-Payload-Push (`mock-push-gateway`, Sygnal), RFC-8032-Ed25519, `did:web`, SD-JWT & Sperrliste
 * [Security-Design & Audit-Leitfaden](./docs/dev/security-audit-guide.md) – Token-Hashing, `FOR UPDATE`, OTP-Schutz, RBAC-Eskalationsschutz, EXIF-Stripping & SBOM-Pipeline
 * [Lokales Entwicklungs- & E2E-Setup](./docs/dev/local-e2e-setup.md) – Dev-Compose, Demo-Seeder (`scripts/seed.py --reset`), Mailpit, `.http`-Suite & Test-Kommandos
+* [End-to-End Test-Leitfaden (Step-by-Step)](./docs/dev/e2e-testing-walkthrough.md) – Geführter Testdurchlauf für Phase 1 & Phase 2 (VS Code `REST Client`, Admin-UI, Mock-Push-Gateway, SD-JWT & Flutter-App)
 
 ### Projekt & Planung
 

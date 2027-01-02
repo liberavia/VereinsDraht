@@ -39,6 +39,7 @@
 9. [Wake-Up-Push & Digitaler Vereinsausweis](dev/push-und-ausweis.md) – Zero-Payload-Push (`mock-push-gateway`, Sygnal), RFC-8032-Ed25519, `did:web`, SD-JWT & Sperrliste
 10. [Security-Design & Audit-Leitfaden](dev/security-audit-guide.md) – Token-Hashing, `FOR UPDATE`, OTP-Schutz, RBAC-Eskalationsschutz, EXIF-Stripping & SBOM-Pipeline
 11. [Lokales Entwicklungs- & E2E-Setup](dev/local-e2e-setup.md) – Dev-Stack (`docker-compose.dev.yml`), Seeder (`scripts/seed.py`), Mailpit, `.http`-Suite & Test-Kommandos
+12. [End-to-End Test-Leitfaden (Step-by-Step)](dev/e2e-testing-walkthrough.md) – Geführter Durchstich für Phase 1 & Phase 2 mit VS Code (`REST Client`), Admin-UI, Mock-Push-Gateway, SD-JWT & Flutter-App
 
 ---
 

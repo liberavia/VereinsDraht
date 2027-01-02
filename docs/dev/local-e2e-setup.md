@@ -173,4 +173,4 @@ podman compose -f docker-compose.yml config --quiet
 
 ---
 
-*Zurück zur [Übersicht](../index.md) · Weiter zur [Technischen Architektur](architecture.md)*
+*Zurück zur [Übersicht](../index.md) · Weiter zum [End-to-End Test-Leitfaden (Step-by-Step)](e2e-testing-walkthrough.md) oder zur [Technischen Architektur](architecture.md)*
